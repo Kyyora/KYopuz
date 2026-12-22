@@ -406,9 +406,11 @@ internal static class Theme
             foreach (var key in keys) themed[key] = Brush(color);
         }
 
-        Set(bg, "ApplicationPageBackgroundThemeBrush", "SolidBackgroundFillColorBaseBrush", "LayerFillColorDefaultBrush",
-            "LayerOnMicaBaseAltFillColorDefaultBrush", "NavigationViewDefaultPaneBackground", "NavigationViewExpandedPaneBackground",
-            "NavigationViewTopPaneBackground", "NavigationViewMinimalHeaderBackground");
+        Set(bg, "ApplicationPageBackgroundThemeBrush", "SolidBackgroundFillColorBaseBrush");
+        // The window paints the background once, under the cover backdrop; a second coat here would hide it.
+        Set(Color.FromArgb(0, 0, 0, 0), "LayerFillColorDefaultBrush", "LayerOnMicaBaseAltFillColorDefaultBrush",
+            "NavigationViewDefaultPaneBackground", "NavigationViewExpandedPaneBackground", "NavigationViewTopPaneBackground",
+            "NavigationViewMinimalHeaderBackground", "NavigationViewContentBackground", "NavigationViewContentGridBorderBrush");
         Set(raised, "SolidBackgroundFillColorSecondaryBrush", "SolidBackgroundFillColorTertiaryBrush", "SolidBackgroundFillColorQuarternaryBrush",
             "FlyoutPresenterBackground", "MenuFlyoutPresenterBackground", "ContentDialogBackground", "ControlFillColorInputActiveBrush",
             "AcrylicInAppFillColorDefaultBrush", "AcrylicBackgroundFillColorDefaultBrush", "ComboBoxDropDownBackground",

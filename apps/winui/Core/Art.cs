@@ -750,7 +750,7 @@ public static class Art
         Missing.Add(id);
     }
 
-    private static ArtworkRequest? Request(string key, int size)
+    internal static ArtworkRequest? Request(string key, int size)
     {
         var split = key.IndexOf(':');
         if (split < 1) return null;

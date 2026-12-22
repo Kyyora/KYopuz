@@ -828,23 +828,13 @@ public sealed partial class SettingsPage : KopuzPage
 
     private void AddAppearanceMore(Config config)
     {
-        Header("Interface");
-        Card("\uE8B9", "Covers in song lists", null, Toggle(config.ShowRowImages, value => new ConfigEdit { ShowRowImages = value }), SettingKey.ShowRowImages);
-        Card("\uE8B7", "Show the source switcher", "The source menu in the title bar.",
-            Toggle(config.ShowSourceToggle, value => new ConfigEdit { ShowSourceToggle = value }), SettingKey.ShowSourceToggle);
-        Card("\uE81E", "Player bar position", null, Picker(config.PlayerBarPosition == PlayerBarPosition.Top ? PlayerBarPosition.Top : PlayerBarPosition.Bottom,
-            [new("Bottom", PlayerBarPosition.Bottom), new("Top", PlayerBarPosition.Top)], value => new ConfigEdit { PlayerBarPosition = value }), SettingKey.PlayerBarPosition);
-        Card("\uE916", "Reduce animations", "Turn off page transitions and visualizers.", Toggle(config.ReduceAnimations, value => new ConfigEdit { ReduceAnimations = value }), SettingKey.ReduceAnimations);
-
-        Header("Now playing");
-        Card("\uE91B", "Cover art background", "Blur the song's cover behind the full-screen player.",
+        Header("Background");
+        Card("\uE91B", "Cover art background", "The playing song's cover behind the whole app.",
             Toggle(config.CoverArtBackground, value => new ConfigEdit { CoverArtBackground = value }), SettingKey.CoverArtBackground);
-        Card("\uE706", "Darken the background", null,
-            Slide(0, 95, 1, config.CoverArtDarkening, value => $"{value:0}%", value => new ConfigEdit { CoverArtDarkening = (uint)Math.Round(value) }), SettingKey.CoverArtDarkening);
-        Card("\uE790", "Background blur", null,
-            Slide(0, 100, 1, config.CoverArtBlur, value => $"{value:0}%", value => new ConfigEdit { CoverArtBlur = (uint)Math.Round(value) }), SettingKey.CoverArtBlur);
-        Card("\uE740", "Use player bar in fullscreen", "Keep the standard player bar in fullscreen mode.",
-            Toggle(config.FullscreenUsePlayerBar, value => new ConfigEdit { FullscreenUsePlayerBar = value }), SettingKey.FullscreenUsePlayerBar);
+        Card("\uE706", "Darken the background", "Lower lets more of the cover through.",
+            Slide(0, 95, 5, config.CoverArtDarkening, value => $"{value:0}%", value => new ConfigEdit { CoverArtDarkening = (uint)Math.Round(value) }), SettingKey.CoverArtDarkening);
+        Card("\uE790", "Blur the background", null,
+            Slide(0, 100, 5, config.CoverArtBlur, value => $"{value:0}%", value => new ConfigEdit { CoverArtBlur = (uint)Math.Round(value) }), SettingKey.CoverArtBlur);
         var path = UiText.Skip(new TextBlock
         {
             Text = config.CustomBackgroundPath.Length > 0 ? Path.GetFileName(config.CustomBackgroundPath) : WireText.T("None"),
@@ -861,8 +851,18 @@ public sealed partial class SettingsPage : KopuzPage
         {
             if (await ApplyAsync(new ConfigEdit { CustomBackgroundPath = "" })) Reload();
         };
-        Card("\uE8B9", "Custom background", "Shown behind the full-screen player instead of the cover.",
+        Card("\uE8B9", "Custom background", "Shown behind the app instead of the cover.",
             new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { path, choose, remove } }, SettingKey.CustomBackgroundPath);
+
+        Header("Interface");
+        Card("\uE8B9", "Covers in song lists", null, Toggle(config.ShowRowImages, value => new ConfigEdit { ShowRowImages = value }), SettingKey.ShowRowImages);
+        Card("\uE8B7", "Show the source switcher", "The source menu in the title bar.",
+            Toggle(config.ShowSourceToggle, value => new ConfigEdit { ShowSourceToggle = value }), SettingKey.ShowSourceToggle);
+        Card("\uE81E", "Player bar position", null, Picker(config.PlayerBarPosition == PlayerBarPosition.Top ? PlayerBarPosition.Top : PlayerBarPosition.Bottom,
+            [new("Bottom", PlayerBarPosition.Bottom), new("Top", PlayerBarPosition.Top)], value => new ConfigEdit { PlayerBarPosition = value }), SettingKey.PlayerBarPosition);
+        Card("\uE916", "Reduce animations", "Turn off page transitions and visualizers.", Toggle(config.ReduceAnimations, value => new ConfigEdit { ReduceAnimations = value }), SettingKey.ReduceAnimations);
+        Card("\uE740", "Use player bar in fullscreen", "Keep the standard player bar in fullscreen mode.",
+            Toggle(config.FullscreenUsePlayerBar, value => new ConfigEdit { FullscreenUsePlayerBar = value }), SettingKey.FullscreenUsePlayerBar);
     }
 
     private void AddPlaybackMore(Config config, ComboBox gainModePicker)

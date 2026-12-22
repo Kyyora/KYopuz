@@ -102,6 +102,8 @@ public sealed partial class MainWindow : Window
         _colors.ColorValuesChanged += OnColorsChanged;
         Session.ConfigChanged += OnSessionConfigChanged;
 
+        SetUpBackdrop();
+
         Daemon.PropertyChanged += OnDaemonChanged;
         Daemon.TrackChanged += OnDaemonTrackChanged;
         Daemon.StateChanged += OnDaemonStateChanged;
@@ -810,6 +812,7 @@ public sealed partial class MainWindow : Window
             ApplyShellBorders();
             UpdateSource();
             global::Kopuz.Theme.NotifyChanged();
+            UpdateBackdrop();
         }
         finally
         {
