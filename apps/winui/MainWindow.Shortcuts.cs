@@ -82,6 +82,9 @@ public sealed partial class MainWindow
                 if (MiniPlayer.Visibility == Visibility.Visible) AppWindow.SetPresenter(AppWindowPresenterKind.Default);
                 else EnterMiniPlayer();
             }),
+            new("zoom-in", "Window", "Larger interface", new((VirtualKey)0xBB, Ctrl), () => StepInterfaceSize(+1), [new((VirtualKey)0xBB, CtrlShift), new(VirtualKey.Add, Ctrl)]),
+            new("zoom-out", "Window", "Smaller interface", new((VirtualKey)0xBD, Ctrl), () => StepInterfaceSize(-1), [new(VirtualKey.Subtract, Ctrl)]),
+            new("zoom-reset", "Window", "Reset interface size", new(VirtualKey.Number0, Ctrl), ResetInterfaceSize, [new(VirtualKey.NumberPad0, Ctrl)]),
             new("shortcuts", "Window", "Keyboard shortcuts", new((VirtualKey)0xBF, Ctrl), () => _ = ShortcutSheet.ShowAsync()),
             new("debug", "Window", "Debug overlay", new(VirtualKey.D, CtrlShift), ToggleDebugOverlay),
         ], CanRunShortcut);

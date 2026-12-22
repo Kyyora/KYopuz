@@ -181,6 +181,8 @@ internal sealed class StripScroller
 
     private void OnWheel(object sender, PointerRoutedEventArgs args)
     {
+        // Ctrl and the wheel change the interface size.
+        if (args.KeyModifiers == VirtualKeyModifiers.Control) return;
         var point = args.GetCurrentPoint(_viewport);
         var delta = point.Properties.MouseWheelDelta;
         if (delta == 0) return;
@@ -235,6 +237,8 @@ internal static class SideScroll
         }), true);
         row.AddHandler(UIElement.PointerWheelChangedEvent, new PointerEventHandler((_, args) =>
         {
+            // Ctrl and the wheel change the interface size.
+            if (args.KeyModifiers == VirtualKeyModifiers.Control) return;
             var point = args.GetCurrentPoint(row);
             var delta = point.Properties.MouseWheelDelta;
             if (delta == 0) return;

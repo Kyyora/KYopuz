@@ -87,6 +87,11 @@ public sealed partial class MainWindow : Window
         _boundsTimer.Interval = TimeSpan.FromMilliseconds(400);
         _boundsTimer.IsRepeating = false;
         _boundsTimer.Tick += (_, _) => SaveWindowBounds();
+        _sizeHintTimer = DispatcherQueue.CreateTimer();
+        _sizeHintTimer.Interval = TimeSpan.FromMilliseconds(900);
+        _sizeHintTimer.IsRepeating = false;
+        _sizeHintTimer.Tick += (_, _) => SizeHint.Opacity = 0;
+        Root.Loaded += (_, _) => SetUpInterfaceSize();
 
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Kopuz.ico"));
         RestoreWindowBounds();
@@ -457,6 +462,7 @@ public sealed partial class MainWindow : Window
         _noticeTimer.Stop();
         _jobsTimer.Stop();
         _boundsTimer.Stop();
+        _sizeHintTimer.Stop();
         AppWindow.Changed -= OnAppWindowChanged;
         _dynamicTheme?.Cancel();
         _suggestions?.Cancel();
@@ -1227,6 +1233,7 @@ public sealed partial class MainWindow : Window
                 _nowPlaying = new NowPlayingView();
                 NowPlayingHost.Children.Add(_nowPlaying);
                 UiText.Apply(_nowPlaying);
+                SizeTitleRow();
             }
             _focusBeforeNowPlaying = Root.XamlRoot is not null ? FocusManager.GetFocusedElement(Root.XamlRoot) as DependencyObject : null;
             _paneBeforeNowPlaying = _pane;
@@ -1320,6 +1327,7 @@ public sealed partial class MainWindow : Window
             _boundsTimer.Start();
         }
         if (args.DidSizeChange) DispatcherQueue.TryEnqueue(UpdateDragRegions);
+        if (args.DidSizeChange || args.DidPositionChange) FollowMonitorScale();
         if (!args.DidPresenterChange) return;
         var kind = sender.Presenter.Kind;
         WindowLog.Write($"presenter {kind}");
@@ -1337,6 +1345,7 @@ public sealed partial class MainWindow : Window
                 Nav.Visibility = Player.Visibility = AppTitleBar.Visibility = mini ? Visibility.Collapsed : Visibility.Visible;
                 if (mini) SetTitleBar(MiniDrag);
                 else SetTitleBar(AppTitleBar);
+                ApplyInterfaceSize();
                 if (mini) MiniTransport.ApplyLook(_look == Look.Kopuz);
                 UpdateMiniPlayer();
             }

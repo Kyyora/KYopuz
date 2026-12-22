@@ -134,9 +134,7 @@ public sealed partial class MainWindow
             ? $"{WireText.T("Search songs, albums, artists")}   {(searchShortcut is { Length: > 0 } ? searchShortcut : "Ctrl+E")}"
             : WireText.T("Search songs, albums, artists");
         Nav.IsPaneVisible = !kopuz;
-        var titleHeight = kopuz ? 32 : 48;
-        Root.RowDefinitions[0].Height = new GridLength(titleHeight);
-        AppTitleBar.Height = titleHeight;
+        SizeTitleRow();
         if (NowPlayingHost.Visibility != Visibility.Visible)
             AppWindow.TitleBar.PreferredHeightOption = kopuz ? TitleBarHeightOption.Standard : TitleBarHeightOption.Tall;
         KopuzTopBar.Visibility = kopuz ? Visibility.Visible : Visibility.Collapsed;

@@ -268,6 +268,13 @@
                  AutomationProperties.LiveSetting="Polite"
                  Background="{ThemeResource SolidBackgroundFillColorTertiaryBrush}" />
 
+        <!-- The interface size, shown for a moment while it changes. -->
+        <Border x:Name="SizeHint" Grid.RowSpan="3" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="20,10" CornerRadius="8"
+                Opacity="0" IsHitTestVisible="False" Canvas.ZIndex="40" BorderThickness="1"
+                Background="{ThemeResource SolidBackgroundFillColorTertiaryBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
+            <TextBlock x:Name="SizeHintText" Style="{StaticResource SubtitleTextBlockStyle}" AutomationProperties.LiveSetting="Polite" />
+        </Border>
+
         <Grid x:Name="MiniPlayer" Grid.RowSpan="3" Canvas.ZIndex="25" Visibility="Collapsed" RequestedTheme="Dark" Background="#FF101010">
             <Image x:Name="MiniBackdrop" Stretch="UniformToFill" local:Art.Size="320" AutomationProperties.AccessibilityView="Raw" />
             <Rectangle>

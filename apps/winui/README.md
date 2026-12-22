@@ -50,6 +50,9 @@ Windows native follows the Windows app theme and accent by default. Use
 **Settings → App theme** for a light or dark override. The mini-player button opens a
 Windows compact overlay, which stays above other windows until you restore the full player.
 
+**Settings → Appearance → Interface size** draws the whole window from 80% to 140%, on top of
+the Windows display scale. Ctrl+=, Ctrl+- and Ctrl+0 change it too, as does Ctrl and the wheel.
+
 ## Layout
 
 ```

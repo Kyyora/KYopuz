@@ -130,7 +130,8 @@ public sealed partial class VolumeControl : UserControl
     /// <summary>The wheel nudges the volume by the step the Kopuz settings choose, smoothing precision wheel deltas.</summary>
     private void OnWheel(object sender, PointerRoutedEventArgs args)
     {
-        if (!VolumeSlider.IsEnabled) return;
+        // Ctrl and the wheel change the interface size.
+        if (!VolumeSlider.IsEnabled || args.KeyModifiers == Windows.System.VirtualKeyModifiers.Control) return;
         var step = Session.Config?.VolumeScrollStep is > 0 and var configured ? (configured <= 1 ? configured * 100 : configured) : 5;
         var delta = args.GetCurrentPoint(this).Properties.MouseWheelDelta;
         _wheelResidual += (delta / 120.0) * step;

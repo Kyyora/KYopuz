@@ -24,7 +24,7 @@
             </Rectangle.Fill>
         </Rectangle>
 
-        <Grid Padding="32,52,32,24" RowSpacing="12">
+        <Grid x:Name="Body" Padding="32,52,32,24" RowSpacing="12">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />

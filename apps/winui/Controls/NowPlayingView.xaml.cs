@@ -59,6 +59,12 @@ public sealed partial class NowPlayingView : UserControl
         KeyDown += OnKeyDown;
     }
 
+    /// <summary>The space above the first row, which the caption buttons take.</summary>
+    internal double TopInset
+    {
+        set => Body.Padding = new Thickness(Body.Padding.Left, value, Body.Padding.Right, Body.Padding.Bottom);
+    }
+
     private void BuildVisualizer()
     {
         VisualizerHost.ColumnSpacing = 4;

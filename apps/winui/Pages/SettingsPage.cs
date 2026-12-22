@@ -598,6 +598,7 @@ public sealed partial class SettingsPage : KopuzPage
                 Picker(string.IsNullOrEmpty(cfg.Language) ? "auto" : cfg.Language, langs, value => new ConfigEdit { Language = value }, translateLabels: false),
                 SettingKey.Language);
         }
+        if (Session.Window.CanResizeInterface) Card("\uE8A3", "Interface size", "Scales text and controls across the whole app.", InterfaceSizePicker());
         if (Session.Window.Look == Look.Windows)
         {
             var themes = new[]
@@ -648,6 +649,24 @@ public sealed partial class SettingsPage : KopuzPage
 
         AddSwatches();
         AddCustomThemes();
+    }
+
+    /// <summary>Follows the keyboard and the wheel, which change the size while this page is open.</summary>
+    private static ComboBox InterfaceSizePicker()
+    {
+        var window = Session.Window;
+        var sizes = MainWindow.InterfaceSizes.Select(value => new Choice<double>(MainWindow.InterfaceSizeLabel(value), value)).ToArray();
+        var picker = new ComboBox { ItemsSource = sizes, MinWidth = 220 };
+        void Follow() => picker.SelectedItem = sizes.First(choice => choice.Value == window.InterfaceSize);
+        Follow();
+        // Once the list has closed, so it is not left at the old size.
+        picker.SelectionChanged += (_, _) => picker.DispatcherQueue.TryEnqueue(() =>
+        {
+            if (picker.SelectedItem is Choice<double> chosen) window.InterfaceSize = chosen.Value;
+        });
+        picker.Loaded += (_, _) => { Follow(); window.InterfaceSizeChanged += Follow; };
+        picker.Unloaded += (_, _) => window.InterfaceSizeChanged -= Follow;
+        return picker;
     }
 
     private void AddCustomThemes()
