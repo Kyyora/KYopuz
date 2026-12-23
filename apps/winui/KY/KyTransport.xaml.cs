@@ -241,9 +241,14 @@ public sealed partial class KyTransport : UserControl
                 }
                 else position = Math.Min(SeekBar.Maximum, target);
             }
-            _updating = true;
-            SeekBar.Value = position;
-            _updating = false;
+            // Each new value lays the bar out and draws the window again: only when the knob would move by a pixel.
+            var pixel = SeekBar.Maximum / Math.Max(1, SeekHost.ActualWidth * (XamlRoot?.RasterizationScale ?? 1));
+            if (Math.Abs(position - SeekBar.Value) >= pixel || position == 0)
+            {
+                _updating = true;
+                SeekBar.Value = position;
+                _updating = false;
+            }
             ShowTimes((ulong)position, duration, row is not null);
         }
         var buffered = duration > 0 ? Math.Round(SeekHost.ActualWidth * Math.Clamp((double)daemon.BufferedMs / duration, 0, 1)) : 0;

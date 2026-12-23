@@ -30,10 +30,14 @@ public sealed partial class KyPlayer : UserControl
     private readonly double[] _barHeights = new double[VisualizerBars];
     private readonly DispatcherQueueTimer _vizTimer;
     private double _vizPhase;
+    private readonly KyEdge _edge;
 
     public KyPlayer()
     {
         InitializeComponent();
+        _edge = new KyEdge(() => SideHost.ActualWidth, ResizeSide) { Margin = new Thickness(-4, 0, 0, 0), Visibility = Visibility.Collapsed };
+        Grid.SetColumn(_edge, 1);
+        Body.Children.Add(_edge);
         Queue.HeaderVisible = false;
         if (KyLook.On) Queue.Margin = new Thickness(0);
         Graft.Side(Queue);
@@ -383,14 +387,24 @@ public sealed partial class KyPlayer : UserControl
         VisualizerHost.MaxWidth = side;
     }
 
+    /// <summary>The side panel's width: the share the GPUI app gives it until somebody drags its edge.</summary>
+    private static double SideWidth(double window) => Math.Clamp(KyEdge.Chosen("player") ?? Math.Min(window * 0.38, 1000), 340, Math.Max(340, window - 420));
+
+    private void ResizeSide(double? width)
+    {
+        KyEdge.Choose("player", width);
+        if (width is not null) KyEdge.Choose("player", SideWidth(ActualWidth));
+        ApplySize(new Windows.Foundation.Size(ActualWidth, ActualHeight));
+    }
+
     private void ApplySize(Windows.Foundation.Size size)
     {
         if (size.Width <= 0 || size.Height <= 0) return;
         var compact = size.Height < 760;
-        var sideWidth = Math.Clamp(size.Width * 0.38, 340, 820);
+        var sideWidth = SideWidth(size.Width);
         var showSide = size.Width >= 900 && _side != "None";
         SideColumn.Width = showSide ? new GridLength(sideWidth) : new GridLength(0);
-        SideHost.Visibility = showSide ? Visibility.Visible : Visibility.Collapsed;
+        SideHost.Visibility = _edge.Visibility = showSide ? Visibility.Visible : Visibility.Collapsed;
         RevealButton.Visibility = size.Width >= 900 && _side == "None" ? Visibility.Visible : Visibility.Collapsed;
 
         var stageWidth = size.Width - (showSide ? sideWidth : 0);

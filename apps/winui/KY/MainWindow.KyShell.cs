@@ -1,3 +1,4 @@
+using Kopuz.Controls;
 using Kopuz.KY;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
@@ -29,13 +30,42 @@ public sealed partial class MainWindow
             Graft.Side(Side);
             PaneHost.BackgroundSizing = BackgroundSizing.OuterBorderEdge;
             Graft.Paint(PaneHost, (Border.BackgroundProperty, "Background", "KyPanel"), (Border.BorderBrushProperty, "BorderBrush", "KyHairline"));
-            PaneColumn.RegisterPropertyChangedCallback(ColumnDefinition.WidthProperty, (_, _) =>
-            {
-                if (PaneColumn.Width.IsAbsolute && PaneColumn.Width.Value > 320) PaneColumn.Width = new GridLength(320);
-            });
         });
         KyChrome((ContentFrame.Content as Pages.KopuzPage)?.Section);
     }
+
+    // ---- the side pane's width ----
+
+    /// <summary>
+    /// The app gives its side pane at most 360 and no way to change it. Here its edge can be dragged, for the lyrics and
+    /// for the queue each on its own, and the lyrics start wider: they are the one thing in it that is read from afar.
+    /// </summary>
+    private void KyPane()
+    {
+        if (PaneHost.Parent is not Grid around) return;
+        var edge = new KyEdge(() => PaneHost.ActualWidth, width =>
+        {
+            KyEdge.Choose(KyPaneName, width);
+            if (KyPaneWidth is not { } fits) return;
+            if (width is not null) KyEdge.Choose(KyPaneName, fits);
+            PaneColumn.Width = new GridLength(fits);
+        }) { Margin = new Thickness(-4, 0, 0, 0), Visibility = PaneHost.Visibility };
+        Grid.SetColumn(edge, Grid.GetColumn(PaneHost));
+        Grid.SetRow(edge, Grid.GetRow(PaneHost));
+        Canvas.SetZIndex(edge, 1);
+        around.Children.Add(edge);
+        PaneHost.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => edge.Visibility = PaneHost.Visibility);
+        PaneColumn.RegisterPropertyChangedCallback(ColumnDefinition.WidthProperty, (_, _) =>
+        {
+            if (PaneColumn.Width is { IsAbsolute: true, Value: > 0 } set && KyPaneWidth is { } fits && Math.Abs(set.Value - fits) > 0.5) PaneColumn.Width = new GridLength(fits);
+        });
+    }
+
+    private string KyPaneName => _pane == SidePane.Lyrics ? "lyrics" : "pane";
+
+    /// <summary>What the open pane should have, within what the window can spare; null while there is no window yet.</summary>
+    private double? KyPaneWidth => Root.ActualWidth <= 0 ? null
+        : Math.Clamp(KyEdge.Chosen(KyPaneName) ?? (_pane == SidePane.Lyrics ? 400 : KyLook.On ? 320 : 360), 260, Math.Max(280, Math.Min(1000, Root.ActualWidth - LibraryColumn.Width.Value - 400)));
 
     private void KyTitleStrip()
     {
