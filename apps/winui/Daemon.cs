@@ -383,6 +383,7 @@ public sealed class Daemon : INotifyPropertyChanged, IDisposable
     {
         var starts = 0;
         var backoffSeconds = 2;
+        if (KY.KyBuild.NoService(PipeName) && StartDaemon() is null) starts = 1;
         while (!token.IsCancellationRequested)
         {
             try
