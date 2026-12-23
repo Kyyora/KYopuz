@@ -98,6 +98,8 @@ internal static partial class KySelfTest
                 window.InterfaceSize = size;
             }
             else Fail("the interface size does not work");
+            if (KyLook.On && (window.Content as FrameworkElement)?.FindName("SearchBox") is AutoSuggestBox { ActualWidth: > 0 } search && Graft.Find<TextBox>(search) is { Padding.Left: < 24 })
+                Fail("the search box writes over its glyph");
             await Step("saved files", () =>
             {
                 Keep(window);

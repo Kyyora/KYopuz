@@ -217,12 +217,22 @@ internal static partial class Graft
         box.MinHeight = box.Height = height;
         void Inner() => Do("field", () =>
         {
-            if (Find<TextBox>(box) is not { } inner) return;
+            if (Find<TextBox>(box) is not { } inner)
+            {
+                // Hidden so far, as behind the first start: it gets its parts together with its first size.
+                box.SizeChanged += Later;
+                return;
+            }
             inner.Padding = padding;
             inner.MinHeight = height;
             inner.FontSize = 14;
             if (hint is not null) Paint(inner, (TextBox.PlaceholderForegroundProperty, "PlaceholderForeground", hint));
         });
+        void Later(object sender, SizeChangedEventArgs args)
+        {
+            box.SizeChanged -= Later;
+            Inner();
+        }
         if (box.IsLoaded) Inner();
         box.Loaded += (_, _) => Inner();
     }
