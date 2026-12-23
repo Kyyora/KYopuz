@@ -1,4 +1,6 @@
+using System.Reflection;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Grpc.Core;
 using Kopuz.Controls;
 using Kopuz.Pages;
@@ -67,10 +69,14 @@ internal static class KySelfTest
             {
                 window.SetPane(pane);
                 await Task.Delay(400);
+                if (pane == SidePane.Lyrics) await LyricsAsync(window, "Lyrics+", ms);
             }
+            window.SetPane(SidePane.Lyrics);
             window.ShowNowPlaying(true);
             await Task.Delay(1500);
+            await LyricsAsync(window, "Lyrics+ in the full player", ms);
             window.ShowNowPlaying(false);
+            window.SetPane(SidePane.None);
             await Task.Delay(500);
             if (window.CanResizeInterface)
             {
@@ -80,6 +86,7 @@ internal static class KySelfTest
                 window.InterfaceSize = size;
             }
             else Fail("the interface size does not work");
+            Keep(window);
             if (!window.KyBackdropWorks) Fail("the cover background does not work");
         }
         catch (Exception error)
@@ -91,12 +98,58 @@ internal static class KySelfTest
             string[] wrong;
             lock (Wrong) wrong = [.. Wrong.Distinct()];
             compiled[1] = Compiled();
-            File.WriteAllText(Report!, JsonSerializer.Serialize(new { ok = wrong.Length == 0, look = Theme.Current.ToString(), pages = seen, ms, shown, compiled, heap = GC.GetGCMemoryInfo().TotalCommittedBytes >> 20, missed = Missed.Order().ToArray(), wrong }));
+            // Put together by hand: a native build can't look into a class of its own to write it down.
+            JsonArray List<T>(IEnumerable<T> of) => new([.. of.Select(one => one switch { string word => (JsonNode?)word, int number => number, long number => number, _ => null })]);
+            JsonObject Map<T>(Dictionary<string, T> of, Func<T, JsonNode?> say) => new(of.Select(pair => new KeyValuePair<string, JsonNode?>(pair.Key, say(pair.Value))));
+            var report = new JsonObject
+            {
+                ["ok"] = wrong.Length == 0, ["look"] = Theme.Current.ToString(), ["pages"] = List(seen), ["ms"] = Map(ms, took => took), ["shown"] = Map(shown, List),
+                ["compiled"] = new JsonArray(List(compiled[0]), List(compiled[1])), ["heap"] = GC.GetGCMemoryInfo().TotalCommittedBytes >> 20, ["missed"] = List(Missed.Order()), ["wrong"] = List(wrong),
+            };
+            File.WriteAllText(Report!, report.ToJsonString());
         }
         finally
         {
             Environment.Exit(Wrong.Count == 0 ? 0 : 3);
         }
+    }
+
+    /// <summary>
+    /// What the app keeps in small files of its own is written and read back here: it leaves the how to .NET, which works
+    /// it out as it goes, and a native build may find it can't only when somebody closes the window. One that is gone is skipped.
+    /// </summary>
+    private static void Keep(MainWindow window)
+    {
+        static object? Call(object on, string name, params object?[] with) => (on as Type ?? on.GetType())
+            .GetMethod(name, BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)?.Invoke(on is Type ? null : on, with);
+        Call(typeof(HomeSections), "Save", HomeSections.Load(), 320.0);
+        HomeSections.Load();
+        if (File.Exists(Path.Combine(App.SettingsPath, "home.json")) && HomeSections.HeroHeight != 320) Fail("the Home layout is not read back");
+        Call(typeof(Shortcuts), "Save");
+        Call(typeof(Shortcuts), "Load");
+        Call(window, "SaveWindowBounds");
+        Call(window, "RestoreWindowBounds");
+        window.RememberSearch("self-test");
+        typeof(MainWindow).GetField("_recents", BindingFlags.Instance | BindingFlags.NonPublic)?.SetValue(window, null);
+        Call(window, "Recents");
+        if (Dialogs.DisplayDirectories(Dialogs.SerializeDirectories("a\nb")) != $"a{Environment.NewLine}b") Fail("a list of folders is not read back");
+    }
+
+    /// <summary>With KYopuz's helper beside the app its lyrics have to come up in the lyrics place.</summary>
+    private static async Task LyricsAsync(MainWindow window, string name, Dictionary<string, long> ms)
+    {
+        if (AppContext.GetData("KYOPUZ_KMH") is not string { Length: > 0 }) return;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (Graft.Find<WebView2>(window.Content) is not { IsLoaded: true, IsHitTestVisible: true, CoreWebView2: not null })
+        {
+            if (clock.ElapsedMilliseconds > 30000)
+            {
+                Fail($"{name} did not come up");
+                return;
+            }
+            await Task.Delay(20);
+        }
+        ms[name] = clock.ElapsedMilliseconds;
     }
 
     /// <summary>What can be seen on a page: words, entries of lists and choices, choices made. Two builds of one version show the same.</summary>
