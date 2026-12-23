@@ -60,7 +60,8 @@ internal static partial class Graft
             Round(toggle, 36, 16);
             Lamp(toggle);
         }
-        foreach (var name in new[] { "QuickControlsButton", "DevicesButton", "MoreButton", "ExpandButton" }) Round(Part<Button>(bar, name), 36, 16, "RoundButton");
+        foreach (var name in new[] { "QuickControlsButton", "DevicesButton", "ExpandButton" }) Round(Part<Button>(bar, name), 36, 16, "RoundButton");
+        Round(more, 36, 16, "RoundButton");
         foreach (var name in new[] { "QuickControlsButton", "DevicesButton", "ExpandButton" }) Quiet(Part<Button>(bar, name));
         Quiet(more);
         Quiet(heart);

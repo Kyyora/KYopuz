@@ -30,10 +30,16 @@ internal static partial class Graft
         catch (Exception error)
         {
             if (Failed.Add(what)) WindowLog.Write($"ky graft {what}: {error.GetType().Name} {error.Message}");
+            KySelfTest.Fail($"look, {what}: {error.GetType().Name} {error.Message}");
         }
     }
 
-    private static T? Part<T>(FrameworkElement owner, string name) where T : class => owner.FindName(name) as T;
+    private static T? Part<T>(FrameworkElement owner, string name) where T : class
+    {
+        var part = owner.FindName(name) as T;
+        if (part is null) KySelfTest.Fail($"look, {owner.GetType().Name} has no {name}");
+        return part;
+    }
 
     /// <summary>
     /// The panel a piece stands in, looked for from the top down: what has just been built says it has no parent until

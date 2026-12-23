@@ -46,6 +46,7 @@ internal static class KyLook
         {
             // A resource the app renamed costs its own change, never the start.
             WindowLog.Write($"ky look: {error}");
+            KySelfTest.Fail($"look: {error.Message}");
         }
     }
 
@@ -94,13 +95,29 @@ internal static class KyLook
     /// <summary>The app's own style with a few setters on top; a style that is gone is left alone.</summary>
     private static void Restyle(ResourceDictionary app, string key, params (string Property, string Value)[] setters)
     {
-        if (!app.TryGetValue(key, out var found) || found is not Style old) return;
+        if (!app.TryGetValue(key, out var found) || found is not Style old)
+        {
+            KySelfTest.Fail($"look, the app has no style {key}");
+            return;
+        }
         var lines = string.Concat(setters.Select(setter => $"<Setter Property=\"{setter.Property}\" Value=\"{setter.Value}\" />"));
         // Read as XAML, so that a brush named here follows the palette.
         var style = (Style)XamlReader.Load(
             $"<Style xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" TargetType=\"{old.TargetType.Name}\">{lines}</Style>");
         style.BasedOn = old;
         app[key] = style;
+    }
+
+    /// <summary>The default palette's colours for what stays dark under a light one; null when the palette is dark already.</summary>
+    public static ResourceDictionary? Night()
+    {
+        if (!On || Session.Window.CurrentPalette.Dark) return null;
+        var colors = new ResourceDictionary();
+        typeof(Theme).GetMethod("Kopuz", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)?.Invoke(null, [colors, Palette.Default]);
+        Paint(colors, Palette.Default);
+        var night = new ResourceDictionary();
+        night.ThemeDictionaries["Dark"] = colors;
+        return night;
     }
 
     /// <summary>The GPUI app's own mapping of the thirteen palette tokens (its <c>theme/src/lib.rs</c>), over the app's.</summary>
@@ -172,6 +189,8 @@ internal static class KyLook
             Set(text, $"{item}Foreground", $"{item}ForegroundPointerOver", $"{item}ForegroundPressed", $"{item}ForegroundSelected",
                 $"{item}ForegroundSelectedPointerOver", $"{item}ForegroundSelectedPressed", $"{item}ForegroundSelectedUnfocused");
 
+        Set(muted, "ComboBoxDropDownGlyphForeground", "ComboBoxDropDownGlyphForegroundFocused", "ComboBoxDropDownGlyphForegroundFocusedPressed",
+            "DropDownButtonForegroundSecondary", "DropDownButtonForegroundSecondaryPointerOver", "DropDownButtonForegroundSecondaryPressed");
         Set(text, "ComboBoxForeground", "ComboBoxForegroundFocused", "ComboBoxForegroundFocusedPressed", "ComboBoxForegroundPointerOver", "ComboBoxForegroundPressed");
         Set(accent, "AccentTextFillColorPrimaryBrush", "AccentTextFillColorTertiaryBrush", "TextControlBorderBrushFocused", "ToggleButtonForegroundChecked",
             "ToggleButtonForegroundCheckedPointerOver", "ToggleButtonForegroundCheckedPressed", "HyperlinkButtonForeground");

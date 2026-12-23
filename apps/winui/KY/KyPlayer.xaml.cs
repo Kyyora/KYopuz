@@ -103,9 +103,21 @@ public sealed partial class KyPlayer : UserControl
         if (Session.Daemon.Track is { } track) _ = Actions.ShareAsync(track);
     }
 
+    private ResourceDictionary? _night;
+
     /// <summary>The player's own colours: the palette's where it is a dark one, plain white on a light one, for the player is always dark.</summary>
     private void Tint()
     {
+        Graft.Do("player colours", () =>
+        {
+            var night = KyLook.Night();
+            if (night is null && _night is null) return;
+            if (_night is not null) Resources.MergedDictionaries.Remove(_night);
+            if ((_night = night) is not null) Resources.MergedDictionaries.Add(night);
+            // What is on the screen looks its colours up again only when its theme changes.
+            RequestedTheme = ElementTheme.Light;
+            RequestedTheme = ElementTheme.Dark;
+        });
         Volume.Fill = global::Kopuz.Theme.Brush("KyStrong", dark: true);
         Volume.GlyphBrush = global::Kopuz.Theme.Brush("TextFillColorSecondaryBrush", dark: true);
         PlayerTransport.Tint();

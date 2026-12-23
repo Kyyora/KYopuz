@@ -17,7 +17,11 @@ internal static class KyUpdates
     private enum Step { Idle, Checking, Working, Ready }
 
     /// <summary>One version: its number, the Kopuz nightly it is made from, and what is new in it.</summary>
-    private sealed record Version(string Build, string Base, IReadOnlyList<string> Kopuz, IReadOnlyList<string> Ours);
+    private sealed record Version(string Build, string Base, IReadOnlyList<string> Kopuz, IReadOnlyList<string> Ours)
+    {
+        /// <summary>The first one was put there by hand and has no number.</summary>
+        public string Name => Build == "flat" ? "The first version" : $"Version {Build}";
+    }
 
     private static readonly string? Program = Given("KYOPUZ_KMH");
     private static readonly string? Home = Given("KYOPUZ_HOME");
@@ -173,7 +177,7 @@ internal static class KyUpdates
     private static async Task BackAsync()
     {
         if (_previous is not { } before) return;
-        if (!await Dialogs.ConfirmAsync("Go back to the version before?", $"Kopuz closes and opens again as version {before.Build}. You can update again whenever you like.", "Go back")) return;
+        if (!await Dialogs.ConfirmAsync("Go back to the version before?", $"Kopuz closes and opens again as {before.Name.ToLowerInvariant()}. You can update again whenever you like.", "Go back")) return;
         try
         {
             using var answer = JsonDocument.Parse(await RunAsync(null, "back", "--json"));
@@ -310,23 +314,24 @@ internal static class KyUpdates
             bar.IsIndeterminate = _share is null;
             bar.Value = (_share ?? 0) * 100;
             Say(before, "Go back to the version before", _previous is { } old
-                ? Parts($"Version {old.Build}", old.Base.Length > 0 ? $"Kopuz {old.Base}" : "", "kept on this PC in case the new one gives you trouble")
+                ? Parts(old.Name, old.Base.Length > 0 ? $"Kopuz {old.Base}" : "", "kept on this PC in case the new one gives you trouble")
                 : "There is none yet. From the first update on, the version before is always kept.");
             back.IsEnabled = Here && _previous is not null && !busy;
             Say(kopuz, "From Kopuz", Lines(shown?.Kopuz));
             Say(ours, "From KYopuz", Lines(shown?.Ours));
-            Say(app, "This app", _current is { } now ? Parts($"Version {now.Build}", now.Base.Length > 0 ? $"made from Kopuz {now.Base}" : "") : "Not known yet");
+            Say(app, "This app", _current is { } now ? Parts(now.Name, now.Base.Length > 0 ? $"made from Kopuz {now.Base}" : "") : "Not known yet");
             Say(mod, "KYopuz and Lyrics+", _mod.Length > 0 ? $"Version {_mod}" + (_modReady.Length > 0 ? $", {_modReady} after the next restart" : "") : "Not known yet");
         }
         Show();
         // The page is built anew each time it shows; what is off the screen stops listening.
-        body.DispatcherQueue.TryEnqueue(() =>
+        act.Loaded += (_, _) =>
         {
+            Changed -= Show;
             Changed += Show;
-            act.Unloaded += (_, _) => Changed -= Show;
-            if (!act.IsLoaded) Changed -= Show;
-            else if (Here && _checked is null && _step == Step.Idle) _ = CheckAsync(quiet: false);
-        });
+            Show();
+            if (Here && _checked is null && _step == Step.Idle) _ = CheckAsync(quiet: false);
+        };
+        act.Unloaded += (_, _) => Changed -= Show;
     }
 
     private static string Parts(params string[] parts) => string.Join(" · ", parts.Where(part => part.Length > 0));

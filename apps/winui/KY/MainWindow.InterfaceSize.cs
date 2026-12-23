@@ -28,6 +28,8 @@ public sealed partial class MainWindow
 
     internal object? KyPage => ContentFrame.Content;
 
+    internal bool KyBackdropWorks => Root.Children.Contains(_backdrop);
+
     internal event Action? InterfaceSizeChanged;
 
     internal static string InterfaceSizeLabel(double size) => $"{size * 100:0}%";
@@ -69,6 +71,7 @@ public sealed partial class MainWindow
     private void SetUpInterfaceSize()
     {
         KY.KyUpdates.Begin(DispatcherQueue);
+        KY.KySelfTest.Begin(this);
         _windowScale = WindowScale.Find();
         if (_windowScale is null) WindowLog.Write("interface size unavailable");
         // Scrolling lists mark the wheel handled even when they leave Ctrl and the wheel alone.

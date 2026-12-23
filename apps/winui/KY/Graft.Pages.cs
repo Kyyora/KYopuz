@@ -26,6 +26,9 @@ internal static partial class Graft
 
     private static readonly ConditionalWeakTable<KopuzPage, Hand> Hands = new();
 
+    /// <summary>Whether a page was found as expected: what follows its width is set last.</summary>
+    public static bool Fitted(KopuzPage page) => Hands.TryGetValue(page, out var hand) && hand.Spread is not null;
+
     /// <summary>The room beside the page's column, on top of its 32.</summary>
     private static double Beside(double width) => Math.Max(0, Math.Floor((width - 1400) / 2));
 
@@ -182,15 +185,19 @@ internal static partial class Graft
         piece.Commands.VerticalAlignment = VerticalAlignment.Center;
         if (piece.End is { } end) Grid.SetColumn(end, 2);
 
+        var narrow = false;
         void Sync()
         {
             var section = page.Section;
             var inside = section is "Songs" or "Albums" or "Artists" or "Playlists" or "Genres";
             library.Visibility = shelf.Visibility = inside ? Visibility.Visible : Visibility.Collapsed;
             piece.Title.Visibility = piece.Count.Visibility = inside ? Visibility.Collapsed : Visibility.Visible;
-            Grid.SetRow(tools, inside ? 2 : 1);
-            tools.VerticalAlignment = inside ? VerticalAlignment.Bottom : VerticalAlignment.Center;
-            tools.Margin = new Thickness(0, 0, 0, inside ? 4 : 0);
+            // The facets need the whole line in a narrow window.
+            var under = inside && !narrow;
+            Grid.SetRow(tools, under ? 2 : 1);
+            Grid.SetColumnSpan(shelf, narrow ? 2 : 1);
+            tools.VerticalAlignment = under ? VerticalAlignment.Bottom : VerticalAlignment.Center;
+            tools.Margin = new Thickness(0, 0, 0, under ? 4 : 0);
             if (!inside) return;
             foreach (var (tag, label, button) in segments)
             {
@@ -230,6 +237,9 @@ internal static partial class Graft
             top.Padding = new Thickness(side, 32, side, 0);
             bar.Padding = new Thickness(side, 16, side, 0);
             filter.Width = Math.Clamp(width * .4, 180, 416);
+            if (narrow == width < 800) return;
+            narrow = width < 800;
+            Sync();
         };
     }
 

@@ -87,7 +87,7 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
 
-                    <TextBlock x:Name="TitleText" Grid.ColumnSpan="3" HorizontalAlignment="Center" TextAlignment="Center" FontSize="28" FontWeight="SemiBold"
+                    <TextBlock x:Name="TitleText" Foreground="{ThemeResource TextFillColorPrimaryBrush}" Grid.ColumnSpan="3" HorizontalAlignment="Center" TextAlignment="Center" FontSize="28" FontWeight="SemiBold"
                                TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" AutomationProperties.HeadingLevel="Level1" />
 
                     <StackPanel x:Name="MetaRow" Grid.Row="1" Grid.ColumnSpan="3" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,11,0,0" Spacing="8">
