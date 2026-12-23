@@ -49,7 +49,7 @@ public sealed partial class MainWindow : Window
     private bool _lastHighContrast = global::Kopuz.Theme.HighContrast;
     private CancellationTokenSource? _suggestions;
     private int _jobsGeneration;
-    private NowPlayingView? _nowPlaying;
+    private KY.KyPlayer? _nowPlaying;
     private DebugOverlay? _debugOverlay;
     private CancellationTokenSource? _dynamicTheme;
     private SidePane _pane = SidePane.None;
@@ -1233,7 +1233,7 @@ public sealed partial class MainWindow : Window
         {
             if (_nowPlaying is null)
             {
-                _nowPlaying = new NowPlayingView();
+                _nowPlaying = new KY.KyPlayer();
                 NowPlayingHost.Children.Add(_nowPlaying);
                 UiText.Apply(_nowPlaying);
                 SizeTitleRow();

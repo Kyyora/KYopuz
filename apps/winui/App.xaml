@@ -7,6 +7,7 @@
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
+                <ResourceDictionary Source="ms-appx:///KY/KyStyles.xaml" />
             </ResourceDictionary.MergedDictionaries>
 
             <!-- An on toggle (shuffle, repeat, favorite, the pane toggles) reads as a lit icon, the way Media Player shows it. -->

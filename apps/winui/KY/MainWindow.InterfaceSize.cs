@@ -13,8 +13,8 @@ namespace Kopuz;
 /// <summary>The interface size: the whole window drawn smaller or larger, from Settings, the keyboard or Ctrl and the wheel.</summary>
 public sealed partial class MainWindow
 {
-    /// <summary>The GPUI app's steps.</summary>
-    internal static readonly double[] InterfaceSizes = [0.8, 0.9, 1.0, 1.1, 1.25, 1.4];
+    /// <summary>The GPUI app's range, in steps of 5 %.</summary>
+    internal static readonly double[] InterfaceSizes = [0.8, 0.85, 0.9, 0.95, 1.0, 1.05, 1.1, 1.15, 1.2, 1.25, 1.3, 1.35, 1.4];
 
     private static readonly string InterfaceSizePath = Path.Combine(App.SettingsPath, "interface-size");
 

@@ -271,7 +271,7 @@ public sealed class Banners : StackPanel
         switch (status.StateCase)
         {
             case UpdateStatus.StateOneofCase.Available:
-                if (_dismissedUpdateVersion == status.Available.Version)
+                if (KY.KyBuild.Own || _dismissedUpdateVersion == status.Available.Version)
                 {
                     _update.IsOpen = false;
                     return;
