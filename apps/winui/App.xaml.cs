@@ -47,6 +47,7 @@ public partial class App : Application
         UnhandledException += (_, args) =>
         {
             Log(args.Exception, args.Message);
+            if (args.Handled = KY.KyNet.Holds()) return;
             Tray.CleanupBestEffort();
         };
         InitializeComponent();

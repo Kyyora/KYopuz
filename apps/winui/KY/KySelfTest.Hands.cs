@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Runtime.InteropServices;
 using Kopuz.Controls;
 using Kopuz.Pages;
 using Kopuz.V1;
@@ -82,6 +83,81 @@ internal static partial class KySelfTest
             shown[$"the full player, {side}"] = [Count(player)[1]];
         }
     }
+
+    /// <summary>
+    /// To the app's own lyrics, as Lyrics+'s settings do it, and back again with the mouse: the button goes away under it,
+    /// which once closed the app. It has to be in reach as well, so not under the app's own button.
+    /// </summary>
+    private static async Task WayBackAsync(MainWindow window, string name, Dictionary<string, long> ms)
+    {
+        if (Graft.Find<WebView2>(window.Content) is not { CoreWebView2: { } page }) return;
+        await page.ExecuteScriptAsync("chrome.webview.postMessage('native')");
+        (LyricsView Own, Button Way)? Offered() => All<LyricsView>(window.Content)
+            .Select(own => (own, (own.Parent as Panel)?.Children.OfType<Button>().FirstOrDefault(button => button.Content is string text && text.Contains("Lyrics+"))))
+            .Where(at => at.Item2 is { ActualWidth: > 0 }).Select(at => ((LyricsView, Button)?)(at.own, at.Item2!)).FirstOrDefault();
+        for (var wait = 0; wait < 100 && Offered() is null; wait++) await Task.Delay(50);
+        if (Offered() is not var (own, way))
+        {
+            Fail($"{name}: the app's own lyrics offer no way back");
+            return;
+        }
+        static Windows.Foundation.Rect Of(FrameworkElement at) => at.TransformToVisual(null).TransformBounds(new Windows.Foundation.Rect(0, 0, at.ActualWidth, at.ActualHeight));
+        if (own.FindName("ResumeSyncButton") is Button resume)
+        {
+            var was = resume.Visibility;
+            resume.Visibility = Visibility.Visible;
+            await Task.Delay(200);
+            await PictureAsync(name + ", the way back");
+            var (one, other) = (Of(way), Of(resume));
+            if (one.Left < other.Right && other.Left < one.Right && one.Top < other.Bottom && other.Top < one.Bottom) Fail($"{name}: the way back lies on \"Resume sync\"");
+            resume.Visibility = was;
+        }
+        // The mouse is taken only on GitHub's machines, never from somebody who works at this one.
+        if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true")
+        {
+            var scale = window.Content.XamlRoot.RasterizationScale;
+            for (var round = 0; round < 3 && Offered() is not null; round++)
+            {
+                var at = Of(way);
+                Spot spot = new() { X = (int)((at.X + at.Width / 2) * scale), Y = (int)((at.Y + at.Height / 2) * scale) };
+                ClientToScreen(WinRT.Interop.WindowNative.GetWindowHandle(window), ref spot);
+                SetCursorPos(spot.X - 2, spot.Y);
+                await Task.Delay(150);
+                SetCursorPos(spot.X, spot.Y);
+                await Task.Delay(150);
+                mouse_event(0x0002, 0, 0, 0, 0);
+                await Task.Delay(60);
+                mouse_event(0x0004, 0, 0, 0, 0);
+                foreach (var step in new[] { 1, 2, 60, 120 })
+                {
+                    await Task.Delay(100);
+                    SetCursorPos(spot.X - step, spot.Y - step);
+                }
+                await Task.Delay(500);
+            }
+            if (Offered() is not null) Fail($"{name}: the way back does not take a click");
+        }
+        else (Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.CreatePeerForElement(way) as Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider)?.Invoke();
+        await LyricsAsync(window, name, ms);
+        await PictureAsync(name);
+    }
+
+    /// <summary>A picture of the screen among the results: selftest.ps1 takes it when it finds the name in this file.</summary>
+    private static async Task PictureAsync(string name)
+    {
+        if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true" || Path.GetDirectoryName(Report) is not { Length: > 0 } folder) return;
+        var ask = Path.Combine(folder, "picture");
+        File.WriteAllText(ask + ".new", name);
+        File.Move(ask + ".new", ask, true);
+        for (var wait = 0; wait < 40 && File.Exists(ask); wait++) await Task.Delay(50);
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Spot { public int X, Y; }
+
+    [DllImport("user32.dll")] private static extern bool ClientToScreen(IntPtr window, ref Spot at);
+    [DllImport("user32.dll")] private static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] private static extern void mouse_event(uint what, int x, int y, uint data, nuint extra);
 
     private static async Task HandsAsync(MainWindow window, TrackInfo? song, Dictionary<string, int[]> shown)
     {

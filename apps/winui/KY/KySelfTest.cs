@@ -77,12 +77,15 @@ internal static partial class KySelfTest
             {
                 window.SetPane(pane);
                 await Task.Delay(400);
-                if (pane == SidePane.Lyrics) await LyricsAsync(window, "Lyrics+", ms);
+                if (pane != SidePane.Lyrics) continue;
+                await LyricsAsync(window, "Lyrics+", ms);
+                await Step("the way back to Lyrics+", () => WayBackAsync(window, "Lyrics+ again", ms));
             }
             window.SetPane(SidePane.Lyrics);
             window.ShowNowPlaying(true);
             await Task.Delay(1500);
             await LyricsAsync(window, "Lyrics+ in the full player", ms);
+            await Step("the way back in the full player", () => WayBackAsync(window, "Lyrics+ again in the full player", ms));
             await Step("the full player", () => PlayerAsync(window, shown));
             window.ShowNowPlaying(false);
             window.SetPane(SidePane.None);
