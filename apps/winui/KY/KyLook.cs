@@ -1,0 +1,198 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Markup;
+using Microsoft.UI.Xaml.Media;
+using Color = Windows.UI.Color;
+
+namespace Kopuz.KY;
+
+/// <summary>
+/// KYopuz's Kopuz look, laid over the app's own as the GPUI app draws it: its icons, sizes and colours go into the
+/// app's resources here, and <see cref="Graft"/> moves the pieces of each control. Nothing in a file of the app's own
+/// changes for it but the one line that calls in, and the Windows look never sees any of it.
+/// </summary>
+internal static class KyLook
+{
+    /// <summary>Settled when the app starts: controls are built once for one look, so changing it takes a restart.</summary>
+    public static bool On { get; } = Theme.Current == Look.Kopuz;
+
+    /// <summary>Keeps another look for the next start and offers that start; true when there is nothing to change now.</summary>
+    public static bool Later(Look look)
+    {
+        Theme.SaveLook(look);
+        if (look == Theme.Current) return true;
+        Session.Notify($"Kopuz has its {(look == Look.Kopuz ? "Kopuz" : "Windows")} look when it opens again.", InfoBarSeverity.Informational, "Restart now", () =>
+        {
+            if (!KyUpdates.Restart()) Session.Window.QuitForUpdate();
+        }, persistent: true);
+        return true;
+    }
+
+    private const string IconFont = "ms-appx:///KY/KyIcons.ttf#KY Icons, Segoe Fluent Icons, Segoe MDL2 Assets";
+    private static FontFamily? _icons;
+
+    /// <summary>Lucide's drawings, and Segoe's for a code that has none.</summary>
+    internal static FontFamily Icons => _icons ??= new FontFamily(IconFont);
+
+    /// <summary>Before any control exists, so that what they look up is already ours.</summary>
+    public static void Install()
+    {
+        if (!On) return;
+        try
+        {
+            Resources(Application.Current.Resources);
+        }
+        catch (Exception error)
+        {
+            // A resource the app renamed costs its own change, never the start.
+            WindowLog.Write($"ky look: {error}");
+        }
+    }
+
+    private static void Resources(ResourceDictionary app)
+    {
+        app["SymbolThemeFontFamily"] = Icons;
+        // The app's own icon elements name no font and take no notice of that key; this style reaches them.
+        var icon = new Style(typeof(FontIcon));
+        icon.Setters.Add(new Setter(FontIcon.FontFamilyProperty, Icons));
+        app[typeof(FontIcon)] = icon;
+        app["ControlCornerRadius"] = new CornerRadius(8);
+        app["OverlayCornerRadius"] = new CornerRadius(8);
+        app["PagePadding"] = new Thickness(32, 0, 32, 0);
+        app["CoverRadius"] = new CornerRadius(12);
+        app["SmallCoverRadius"] = new CornerRadius(6);
+        app["TextControlBorderThemeThicknessFocused"] = new Thickness(1);
+
+        if (app.TryGetValue("KySwitch", out var toggle)) app[typeof(ToggleSwitch)] = toggle;
+        Restyle(app, "PageTitle", ("FontSize", "30"), ("LineHeight", "40"));
+        Restyle(app, "SectionTitle", ("FontSize", "24"), ("LineHeight", "32"), ("FontWeight", "SemiBold"));
+        Restyle(app, "Card", ("CornerRadius", "12"));
+        Restyle(app, "TrackListItem", ("Margin", "28,0,28,0"), ("Padding", "12,0,12,0"), ("CornerRadius", "8"));
+        Restyle(app, "PaneListItem", ("Margin", "8,0,8,0"), ("Padding", "8,0,8,0"), ("MinHeight", "60"), ("CornerRadius", "8"));
+        Restyle(app, "TileItem", ("Margin", "0,0,24,24"), ("CornerRadius", "12"));
+        Restyle(app, "TileRowItem", ("Margin", "0,0,0,4"), ("Padding", "12,0,12,0"), ("CornerRadius", "8"));
+        // Menus as tight as the GPUI app's: 28 to an item, the words close to their icon.
+        app["MenuFlyoutItemPlaceholderThemeThickness"] = new Thickness(20, 0, 0, 0);
+        app["MenuFlyoutItemDoublePlaceholderThemeThickness"] = new Thickness(40, 0, 0, 0);
+        foreach (var item in new[] { typeof(MenuFlyoutItem), typeof(ToggleMenuFlyoutItem), typeof(MenuFlyoutSubItem) }) Implicit(app, item, ("Margin", "-3,-2,-3,-2"));
+        Implicit(app, typeof(MenuFlyoutSeparator), ("Padding", "-4,3,-4,4"));
+        Implicit(app, typeof(MenuFlyoutPresenter), ("Padding", "0,3,0,3"), ("CornerRadius", "6"));
+        // Quiet round icon buttons, the GPUI app's plain ones.
+        Restyle(app, "SubtleButton", ("Foreground", "{ThemeResource TextFillColorSecondaryBrush}"), ("CornerRadius", "18"));
+        Restyle(app, "SubtleToggle", ("Foreground", "{ThemeResource TextFillColorSecondaryBrush}"), ("CornerRadius", "18"));
+    }
+
+    /// <summary>A few setters over what every control of a type wears.</summary>
+    private static void Implicit(ResourceDictionary app, Type type, params (string Property, string Value)[] setters)
+    {
+        var lines = string.Concat(setters.Select(setter => $"<Setter Property=\"{setter.Property}\" Value=\"{setter.Value}\" />"));
+        var style = (Style)XamlReader.Load($"<Style xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" TargetType=\"{type.Name}\">{lines}</Style>");
+        if (app.TryGetValue(type, out var found) && found is Style under) style.BasedOn = under;
+        app[type] = style;
+    }
+
+    /// <summary>The app's own style with a few setters on top; a style that is gone is left alone.</summary>
+    private static void Restyle(ResourceDictionary app, string key, params (string Property, string Value)[] setters)
+    {
+        if (!app.TryGetValue(key, out var found) || found is not Style old) return;
+        var lines = string.Concat(setters.Select(setter => $"<Setter Property=\"{setter.Property}\" Value=\"{setter.Value}\" />"));
+        // Read as XAML, so that a brush named here follows the palette.
+        var style = (Style)XamlReader.Load(
+            $"<Style xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" TargetType=\"{old.TargetType.Name}\">{lines}</Style>");
+        style.BasedOn = old;
+        app[key] = style;
+    }
+
+    /// <summary>The GPUI app's own mapping of the thirteen palette tokens (its <c>theme/src/lib.rs</c>), over the app's.</summary>
+    public static void Paint(ResourceDictionary themed, Palette palette)
+    {
+        if (!On) return;
+        var bg = Palette.Parse(palette.Bg);
+        var raised = Palette.Parse(palette.Raised);
+        var text = Palette.Parse(palette.Text);
+        var accent = Palette.Parse(palette.Accent);
+        var soft = Palette.Parse(palette.AccentSoft);
+        var alt = Palette.Parse(palette.AccentAlt);
+        Color Reads(string token) => Theme.ReadableOn(Theme.ReadableOn(Palette.Parse(token), bg), raised);
+        var muted = Reads(palette.TextMuted);
+        var dim = Reads(palette.Surface);
+        Color Ink(double share) => Color.FromArgb((byte)Math.Round(255 * share), text.R, text.G, text.B);
+        Color Ground(double share) => Color.FromArgb((byte)Math.Round(255 * share), bg.R, bg.G, bg.B);
+        static Color Over(Color under, Color top)
+        {
+            double a = under.A / 255.0, b = top.A / 255.0, both = b + a * (1 - b);
+            byte Mix(byte low, byte high) => (byte)Math.Round((high * b + low * a * (1 - b)) / both);
+            return Color.FromArgb((byte)Math.Round(both * 255), Mix(under.R, top.R), Mix(under.G, top.G), Mix(under.B, top.B));
+        }
+        void Set(Color color, params string[] keys)
+        {
+            foreach (var key in keys) themed[key] = new SolidColorBrush(color);
+        }
+
+        // The window's own layers: side columns and both bars let 60 % of the cover through.
+        Set(bg, "KyTitleRow", "KyGround");
+        Set(Ground(.40), "KyPanel");
+        Set(Ground(.40), "KyBar");
+        // The settings' sections and the strip over them, a shade darker, and every other row of a section a touch lighter.
+        Set(Ground(.54), "KyCard");
+        Set(Ground(.49), "KyStrip");
+        Set(Over(Ground(.54), Ink(.025)), "KyCardOdd");
+        Set(Ink(.65), "KyCaption");
+        Set(muted, "KySwitchOff");
+        Set(Ink(.05), "KyFill", "KyHairline");
+        Set(Ink(.10), "KyLit", "KyEdge");
+        Set(Ink(.50), "KyFaint");
+        Set(Ink(.90), "KyStrong");
+        Set(Color.FromArgb(31, accent.R, accent.G, accent.B), "KyPlaying");
+
+        Set(Color.FromArgb(41, accent.R, accent.G, accent.B), "KyChosen");
+        Set(Ground(.55), "SmokeFillColorDefaultBrush");
+        Set(muted, "TextFillColorSecondaryBrush");
+        Set(dim, "TextFillColorTertiaryBrush");
+        Set(Ink(.50), "TextControlPlaceholderForeground", "TextControlPlaceholderForegroundPointerOver", "TextControlPlaceholderForegroundFocused");
+        Set(Ink(.05), "CardBackgroundFillColorDefaultBrush", "LayerFillColorAltBrush", "ControlFillColorDefaultBrush", "TextControlBackground",
+            "DividerStrokeColorDefaultBrush", "ButtonBackground", "ComboBoxBackground", "ToggleButtonBackground", "DropDownButtonBackground");
+        Set(Ink(.08), "TextControlBackgroundPointerOver", "TextControlBackgroundFocused", "ControlFillColorInputActiveBrush");
+        Set(Ink(.10), "CardBackgroundFillColorSecondaryBrush", "CardStrokeColorDefaultBrush", "SurfaceStrokeColorDefaultBrush", "ControlStrokeColorDefaultBrush",
+            "ControlStrokeColorSecondaryBrush", "ControlFillColorSecondaryBrush", "SubtleFillColorSecondaryBrush", "SubtleButtonBackgroundPointerOver",
+            "ButtonBackgroundPointerOver", "ComboBoxBackgroundPointerOver", "ToggleButtonBackgroundPointerOver", "ComboBoxBorderBrush", "TextControlBorderBrush",
+            "TextControlBorderBrushPointerOver", "MenuFlyoutPresenterBorderBrush", "FlyoutBorderThemeBrush", "ToolTipBorderBrush", "ButtonBorderBrush", "ButtonBorderBrushPointerOver",
+            "MenuFlyoutItemBackgroundPointerOver", "MenuFlyoutSubItemBackgroundPointerOver", "MenuFlyoutSubItemBackgroundSubMenuOpened", "ToggleMenuFlyoutItemBackgroundPointerOver");
+        Set(Ink(.20), "ControlFillColorTertiaryBrush", "SubtleFillColorTertiaryBrush", "ButtonBackgroundPressed", "ToggleButtonBackgroundPressed", "ComboBoxBackgroundPressed",
+            "MenuFlyoutItemBackgroundPressed", "SliderTrackFill", "SliderTrackFillPointerOver", "SliderTrackFillPressed", "ThinSliderTrack");
+        Set(Ink(.05), "ListViewItemBackgroundPointerOver", "GridViewItemBackgroundPointerOver");
+        Set(Ink(.08), "ListViewItemBackgroundPressed", "GridViewItemBackgroundPressed");
+        Set(Color.FromArgb(36, accent.R, accent.G, accent.B), "ListViewItemBackgroundSelected", "GridViewItemBackgroundSelected");
+        Set(Color.FromArgb(48, accent.R, accent.G, accent.B), "ListViewItemBackgroundSelectedPointerOver", "ListViewItemBackgroundSelectedPressed",
+            "GridViewItemBackgroundSelectedPointerOver", "GridViewItemBackgroundSelectedPressed");
+        Set(Color.FromArgb(0, 0, 0, 0), "ListViewItemSelectionIndicatorBrush", "ListViewItemSelectionIndicatorPointerOverBrush", "ListViewItemSelectionIndicatorPressedBrush");
+        Set(raised, "ToolTipBackground", "ToolTipBackgroundBrush", "MenuFlyoutPresenterBackground", "FlyoutPresenterBackground", "ComboBoxDropDownBackground", "ContentDialogBackground");
+        Set(text, "ToolTipForeground", "ToolTipForegroundBrush", "MenuFlyoutItemForeground");
+        foreach (var item in new[] { "ListViewItem", "GridViewItem", "ComboBoxItem" })
+            Set(text, $"{item}Foreground", $"{item}ForegroundPointerOver", $"{item}ForegroundPressed", $"{item}ForegroundSelected",
+                $"{item}ForegroundSelectedPointerOver", $"{item}ForegroundSelectedPressed", $"{item}ForegroundSelectedUnfocused");
+
+        Set(text, "ComboBoxForeground", "ComboBoxForegroundFocused", "ComboBoxForegroundFocusedPressed", "ComboBoxForegroundPointerOver", "ComboBoxForegroundPressed");
+        Set(accent, "AccentTextFillColorPrimaryBrush", "AccentTextFillColorTertiaryBrush", "TextControlBorderBrushFocused", "ToggleButtonForegroundChecked",
+            "ToggleButtonForegroundCheckedPointerOver", "ToggleButtonForegroundCheckedPressed", "HyperlinkButtonForeground");
+        Set(soft, "AccentFillColorSecondaryBrush", "AccentButtonBackgroundPointerOver", "AccentTextFillColorSecondaryBrush", "HyperlinkButtonForegroundPointerOver");
+        Set(alt, "AccentFillColorTertiaryBrush", "AccentButtonBackgroundPressed", "HyperlinkButtonForegroundPressed");
+        Set(Color.FromArgb(0, 0, 0, 0), "ToggleButtonBackgroundChecked", "AccentButtonBorderBrush", "AccentButtonBorderBrushPointerOver", "AccentButtonBorderBrushPressed");
+        Set(Ink(.10), "ToggleButtonBackgroundCheckedPointerOver", "ToggleButtonBackgroundCheckedPressed");
+        // What sits on the accent is the page's own colour, wherever that reads.
+        if (Theme.Contrast(bg, accent) >= 4.5)
+            Set(bg, "TextOnAccentFillColorPrimaryBrush", "TextOnAccentFillColorSecondaryBrush", "AccentButtonForeground", "AccentButtonForegroundPointerOver", "AccentButtonForegroundPressed");
+
+        // Sliders are ink rather than accent, and a switch that is off is a plain panel with an ink knob.
+        Set(Ink(.90), "SliderTrackValueFill", "SliderTrackValueFillPointerOver", "SliderTrackValueFillPressed");
+        Set(text, "SliderThumbBackground", "SliderThumbBackgroundPointerOver", "SliderThumbBackgroundPressed", "SliderOuterThumbBackground",
+            "ToggleSwitchKnobFillOff", "ToggleSwitchKnobFillOffPointerOver", "ToggleSwitchKnobFillOffPressed",
+            "ToggleSwitchKnobFillOn", "ToggleSwitchKnobFillOnPointerOver", "ToggleSwitchKnobFillOnPressed");
+        Set(Color.FromArgb(0, 0, 0, 0), "SliderThumbBorderBrush", "ToggleSwitchStrokeOff", "ToggleSwitchStrokeOffPointerOver", "ToggleSwitchStrokeOffPressed");
+        var off = Palette.Parse(palette.Surface);
+        Set(Color.FromArgb(110, off.R, off.G, off.B), "ToggleSwitchFillOff", "ToggleSwitchFillOffPressed", "ScrollBarThumbFill", "ScrollBarPanningThumbBackground");
+        Set(Color.FromArgb(150, off.R, off.G, off.B), "ToggleSwitchFillOffPointerOver", "ScrollBarThumbFillPointerOver", "ScrollBarThumbFillPressed");
+        Set(soft, "ToggleSwitchFillOnPointerOver");
+        Set(alt, "ToggleSwitchFillOnPressed");
+    }
+}

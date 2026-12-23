@@ -130,7 +130,7 @@ public sealed partial class HomePage : KopuzPage
             {
                 case "hero" when (await recentTracks)?.Items.FirstOrDefault(track => track.AlbumId.Length > 0) is { } latest:
                     var recentFirst = (await recentTracks)!.Items[0];
-                    items.Add(new HomeElementItem(() => kopuz ? ContinueCard(recentFirst) : Hero(latest)));
+                    items.Add(new HomeElementItem(() => kopuz && !KY.KyLook.On ? ContinueCard(recentFirst) : Hero(latest)));
                     break;
                 case "continue_listening" when (await recentTracks)?.Items is { Count: > 0 } played:
                     items.Add(new ShelfModel
@@ -250,6 +250,7 @@ public sealed partial class HomePage : KopuzPage
         TopExtras.Visibility = topExtras.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         var hasContent = topExtras.Count > 0 || items.Count > 0;
         _hasShelves = hasContent;
+        await KY.Graft.ListenNow(items, token);
         List.ItemsSource = items;
         FooterExtra.Content = !kopuz && hasContent ? CustomizeLink() : null;
         if (hasContent)
@@ -340,6 +341,7 @@ public sealed partial class HomePage : KopuzPage
 
     private static UIElement Hero(TrackInfo track)
     {
+        if (KY.KyLook.On) return KY.Graft.Hero(track);
         var height = HomeSections.HeroHeight;
         var hc = global::Kopuz.Theme.HighContrast;
         var secondary = hc ? global::Kopuz.Theme.Brush("TextFillColorSecondaryBrush") : HeroSecondary;

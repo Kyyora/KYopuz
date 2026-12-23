@@ -9,6 +9,24 @@
             <SolidColorBrush x:Key="RoundHoverSoft" Color="#26FFFFFF" />
             <SolidColorBrush x:Key="RoundSoftFill" Color="#1AFFFFFF" />
             <SolidColorBrush x:Key="RoundHoverScrim" Color="#99000000" />
+            <SolidColorBrush x:Key="KyClear" Color="Transparent" />
+            <SolidColorBrush x:Key="KyGround" Color="#FF101010" />
+            <SolidColorBrush x:Key="KyTitleRow" Color="Transparent" />
+            <SolidColorBrush x:Key="KyPanel" Color="Transparent" />
+            <SolidColorBrush x:Key="KyBar" Color="Transparent" />
+            <SolidColorBrush x:Key="KyFill" Color="#0DFFFFFF" />
+            <SolidColorBrush x:Key="KyHairline" Color="#0DFFFFFF" />
+            <SolidColorBrush x:Key="KyLit" Color="#1AFFFFFF" />
+            <SolidColorBrush x:Key="KyEdge" Color="#1AFFFFFF" />
+            <SolidColorBrush x:Key="KyFaint" Color="#80FFFFFF" />
+            <SolidColorBrush x:Key="KyStrong" Color="#E6FFFFFF" />
+            <SolidColorBrush x:Key="KyPlaying" Color="#1FFFFFFF" />
+            <SolidColorBrush x:Key="KyChosen" Color="#29FFFFFF" />
+            <SolidColorBrush x:Key="KyCard" Color="#66000000" />
+            <SolidColorBrush x:Key="KyCardOdd" Color="#6E101010" />
+            <SolidColorBrush x:Key="KyStrip" Color="#59000000" />
+            <SolidColorBrush x:Key="KyCaption" Color="#A6FFFFFF" />
+            <SolidColorBrush x:Key="KySwitchOff" Color="#FF8A8A8A" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="Light">
             <SolidColorBrush x:Key="ThinSliderTrack" Color="#26000000" />
@@ -16,6 +34,24 @@
             <SolidColorBrush x:Key="RoundHoverSoft" Color="#1A000000" />
             <SolidColorBrush x:Key="RoundSoftFill" Color="#14000000" />
             <SolidColorBrush x:Key="RoundHoverScrim" Color="#99000000" />
+            <SolidColorBrush x:Key="KyClear" Color="Transparent" />
+            <SolidColorBrush x:Key="KyGround" Color="#FFF3F3F3" />
+            <SolidColorBrush x:Key="KyTitleRow" Color="Transparent" />
+            <SolidColorBrush x:Key="KyPanel" Color="Transparent" />
+            <SolidColorBrush x:Key="KyBar" Color="Transparent" />
+            <SolidColorBrush x:Key="KyFill" Color="#0D000000" />
+            <SolidColorBrush x:Key="KyHairline" Color="#0D000000" />
+            <SolidColorBrush x:Key="KyLit" Color="#1A000000" />
+            <SolidColorBrush x:Key="KyEdge" Color="#1A000000" />
+            <SolidColorBrush x:Key="KyFaint" Color="#80000000" />
+            <SolidColorBrush x:Key="KyStrong" Color="#E6000000" />
+            <SolidColorBrush x:Key="KyPlaying" Color="#1F000000" />
+            <SolidColorBrush x:Key="KyChosen" Color="#29000000" />
+            <SolidColorBrush x:Key="KyCard" Color="#66FFFFFF" />
+            <SolidColorBrush x:Key="KyCardOdd" Color="#6EF4F4F4" />
+            <SolidColorBrush x:Key="KyStrip" Color="#59FFFFFF" />
+            <SolidColorBrush x:Key="KyCaption" Color="#A6000000" />
+            <SolidColorBrush x:Key="KySwitchOff" Color="#FF8A8A8A" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="HighContrast">
             <SolidColorBrush x:Key="ThinSliderTrack" Color="#2EFFFFFF" />
@@ -23,6 +59,24 @@
             <SolidColorBrush x:Key="RoundHoverSoft" Color="#26FFFFFF" />
             <SolidColorBrush x:Key="RoundSoftFill" Color="#1AFFFFFF" />
             <SolidColorBrush x:Key="RoundHoverScrim" Color="#99000000" />
+            <SolidColorBrush x:Key="KyClear" Color="Transparent" />
+            <SolidColorBrush x:Key="KyGround" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="KyTitleRow" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="KyPanel" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="KyBar" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="KyFill" Color="Transparent" />
+            <SolidColorBrush x:Key="KyHairline" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="KyLit" Color="Transparent" />
+            <SolidColorBrush x:Key="KyEdge" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="KyFaint" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="KyStrong" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="KyPlaying" Color="Transparent" />
+            <SolidColorBrush x:Key="KyChosen" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="KyCard" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="KyCardOdd" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="KyStrip" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="KyCaption" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="KySwitchOff" Color="{ThemeResource SystemColorGrayTextColor}" />
         </ResourceDictionary>
     </ResourceDictionary.ThemeDictionaries>
 
@@ -200,11 +254,9 @@
         <Setter Property="Tag" Value="{ThemeResource RoundHoverScrim}" />
     </Style>
 
-    <!-- The full player's play button: a white outline ring with no fill; its size is set per transport size. -->
+    <!-- The full player's play button: a bare glyph as in the GPUI app; its size is set per transport size. -->
     <Style x:Key="RoundPlayButton" TargetType="Button" BasedOn="{StaticResource RoundButton}">
         <Setter Property="Background" Value="Transparent" />
-        <Setter Property="BorderBrush" Value="{ThemeResource TextFillColorPrimaryBrush}" />
-        <Setter Property="BorderThickness" Value="1.5" />
         <Setter Property="Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}" />
         <Setter Property="Width" Value="60" />
         <Setter Property="Height" Value="60" />
@@ -293,17 +345,16 @@
             </Setter.Value>
         </Setter>
     </Style>
-    <!-- The side panel's tabs: a small pill whose chosen fill and white text sit over a hover layer, so the two state groups never fight. -->
-    <!-- The side panel's tabs: a small pill whose chosen fill and white text sit over a hover layer, so the two state groups never fight. -->
+    <!-- The side panel's tabs: a small pill whose chosen fill and lit text sit over a hover layer, so the two state groups never fight. -->
     <Style x:Key="SegmentButton" TargetType="RadioButton">
-        <Setter Property="Foreground" Value="#8CFFFFFF" />
+        <Setter Property="Foreground" Value="{ThemeResource KyFaint}" />
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderThickness" Value="0" />
-        <Setter Property="Padding" Value="14,0" />
-        <Setter Property="Height" Value="30" />
+        <Setter Property="Padding" Value="12,0" />
+        <Setter Property="Height" Value="28" />
         <Setter Property="MinWidth" Value="0" />
         <Setter Property="MinHeight" Value="0" />
-        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontSize" Value="12" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="CornerRadius" Value="6" />
         <Setter Property="HorizontalAlignment" Value="Center" />
@@ -356,19 +407,91 @@
                             </VisualStateGroup>
                         </VisualStateManager.VisualStateGroups>
                         <Grid>
-                            <Border x:Name="Hover" CornerRadius="6" Background="#0DFFFFFF" Opacity="0" />
-                            <Border x:Name="Chosen" CornerRadius="6" Background="#26FFFFFF" Opacity="0" />
+                            <Border x:Name="Hover" CornerRadius="6" Background="{ThemeResource KyFill}" Opacity="0" />
+                            <Border x:Name="Chosen" CornerRadius="6" Background="{ThemeResource KyLit}" Opacity="0" />
                             <ContentPresenter Margin="{TemplateBinding Padding}" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
                                               Foreground="{TemplateBinding Foreground}" FontSize="{TemplateBinding FontSize}" FontWeight="{TemplateBinding FontWeight}"
                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
                             <ContentPresenter x:Name="HoverText" Margin="{TemplateBinding Padding}" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
-                                              Foreground="White" FontSize="{TemplateBinding FontSize}" FontWeight="{TemplateBinding FontWeight}"
+                                              Foreground="{ThemeResource TextFillColorPrimaryBrush}" FontSize="{TemplateBinding FontSize}" FontWeight="{TemplateBinding FontWeight}"
                                               HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0" IsHitTestVisible="False" />
                             <ContentPresenter x:Name="ChosenText" Margin="{TemplateBinding Padding}" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
-                                              Foreground="White" FontSize="{TemplateBinding FontSize}" FontWeight="{TemplateBinding FontWeight}"
+                                              Foreground="{ThemeResource TextFillColorPrimaryBrush}" FontSize="{TemplateBinding FontSize}" FontWeight="{TemplateBinding FontWeight}"
                                               HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0" IsHitTestVisible="False" />
                         </Grid>
                     </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- The GPUI app's switch: 40 by 24, an 18 px knob, no words beside it. -->
+    <Style x:Key="KySwitch" TargetType="ToggleSwitch">
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="HorizontalAlignment" Value="Left" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="ManipulationMode" Value="System,TranslateX" />
+        <Setter Property="UseSystemFocusVisuals" Value="True" />
+        <Setter Property="FocusVisualMargin" Value="-4" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ToggleSwitch">
+                    <Grid x:Name="Whole" Background="Transparent">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <VisualStateManager.VisualStateGroups>
+                            <VisualStateGroup x:Name="CommonStates">
+                                <VisualState x:Name="Normal" />
+                                <VisualState x:Name="PointerOver" />
+                                <VisualState x:Name="Pressed" />
+                                <VisualState x:Name="Disabled">
+                                    <VisualState.Setters>
+                                        <Setter Target="Whole.Opacity" Value="0.5" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                            </VisualStateGroup>
+                            <VisualStateGroup x:Name="ToggleStates">
+                                <VisualStateGroup.Transitions>
+                                    <VisualTransition GeneratedDuration="0:0:0.15" />
+                                </VisualStateGroup.Transitions>
+                                <VisualState x:Name="Dragging" />
+                                <VisualState x:Name="Off">
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="KnobTranslateTransform" Storyboard.TargetProperty="X" To="0" Duration="0" />
+                                        <DoubleAnimation Storyboard.TargetName="OnTrack" Storyboard.TargetProperty="Opacity" To="0" Duration="0" />
+                                    </Storyboard>
+                                </VisualState>
+                                <VisualState x:Name="On">
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="KnobTranslateTransform" Storyboard.TargetProperty="X" To="16" Duration="0" />
+                                        <DoubleAnimation Storyboard.TargetName="OnTrack" Storyboard.TargetProperty="Opacity" To="1" Duration="0" />
+                                    </Storyboard>
+                                </VisualState>
+                            </VisualStateGroup>
+                        </VisualStateManager.VisualStateGroups>
+                        <ContentPresenter x:Name="HeaderContentPresenter" Content="{TemplateBinding Header}" ContentTemplate="{TemplateBinding HeaderTemplate}"
+                                          Margin="0,0,0,8" Visibility="Collapsed" IsHitTestVisible="False" />
+                        <Grid x:Name="SwitchAreaGrid" Grid.Row="1" Width="40" Height="24" Background="Transparent">
+                            <Border CornerRadius="12" Background="{ThemeResource KySwitchOff}" />
+                            <Border x:Name="OnTrack" CornerRadius="12" Background="{ThemeResource AccentFillColorDefaultBrush}" Opacity="0" />
+                            <Grid x:Name="SwitchKnobBounds" Width="40" Height="24" />
+                            <Grid x:Name="SwitchKnob" Width="24" Height="24" HorizontalAlignment="Left">
+                                <Ellipse Width="18" Height="18" Fill="{ThemeResource ToggleSwitchKnobFillOn}" />
+                                <Grid.RenderTransform>
+                                    <TranslateTransform x:Name="KnobTranslateTransform" />
+                                </Grid.RenderTransform>
+                            </Grid>
+                            <Thumb x:Name="SwitchThumb" AutomationProperties.AccessibilityView="Raw">
+                                <Thumb.Template>
+                                    <ControlTemplate TargetType="Thumb">
+                                        <Rectangle Fill="Transparent" />
+                                    </ControlTemplate>
+                                </Thumb.Template>
+                            </Thumb>
+                        </Grid>
+                    </Grid>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>

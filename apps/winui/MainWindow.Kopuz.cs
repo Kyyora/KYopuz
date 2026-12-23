@@ -121,6 +121,7 @@ public sealed partial class MainWindow
                 Player.ApplyLook(true);
                 MiniTransport.ApplyLook(true);
                 UpdateKopuzChrome((ContentFrame.Content as KopuzPage)?.Section);
+                KyShell();
             }
             return;
         }
@@ -148,6 +149,7 @@ public sealed partial class MainWindow
         UpdateKopuzChrome((ContentFrame.Content as KopuzPage)?.Section);
         UpdateKopuzTopBarDensity(Root.ActualWidth);
         UpdateDragRegions();
+        KyShell();
     }
 
     private void Move(FrameworkElement element, Panel target, int column)
@@ -198,6 +200,7 @@ public sealed partial class MainWindow
         KopuzForward.IsEnabled = ContentFrame.CanGoForward;
         KopuzActivityBadge.Visibility = ActivityBadge.Visibility;
         KopuzActivityBadge.Value = ActivityBadge.Value;
+        KyChrome(section);
     }
 
     private void UpdatePlaylistsPanel()
@@ -218,6 +221,7 @@ public sealed partial class MainWindow
             Menu = menu => Actions.PlaylistMenu(menu, playlist),
         }).ToList();
         PanelNewPlaylist.Visibility = Session.CanEditPlaylists ? Visibility.Visible : Visibility.Collapsed;
+        KyPlaylists();
     }
 
     private void OnPanelPlaylist(object sender, ItemClickEventArgs args) => (args.ClickedItem as Tile)?.Open?.Invoke();

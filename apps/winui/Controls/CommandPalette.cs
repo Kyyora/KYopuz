@@ -110,6 +110,7 @@ internal sealed class CommandPalette : Grid
         SizeChanged += (_, _) => Place();
         Loaded += (_, _) => global::Kopuz.Theme.Changed += ApplyThemeBrushes;
         Unloaded += (_, _) => global::Kopuz.Theme.Changed -= ApplyThemeBrushes;
+        KY.Graft.Palette(this);
     }
 
     private void ApplyThemeBrushes()
@@ -242,6 +243,7 @@ internal sealed class CommandPalette : Grid
                 Text = WireText.T(_input.Text.Trim().Length == 0 ? "Nothing to show yet." : "No matches."),
                 Foreground = global::Kopuz.Theme.Brush("TextFillColorSecondaryBrush"), Margin = new Thickness(10, 14, 10, 14),
             });
+        KY.Graft.PaletteHeads(_list);
         var again = was is null ? -1 : _rows.FindIndex(row => row.Item.Title == was.Title && row.Item.Subtitle == was.Subtitle && row.Item.Glyph == was.Glyph);
         Select(Math.Max(0, again), scroll: again <= 0);
     }
@@ -328,6 +330,7 @@ internal sealed class CommandPalette : Grid
             args.Handled = true;
             Pick(index);
         };
+        KY.Graft.PaletteRow(row, item);
         _rows.Add((item, row));
         return row;
     }

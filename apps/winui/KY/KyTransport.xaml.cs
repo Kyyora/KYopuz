@@ -18,7 +18,6 @@ public enum TransportSize { Bar, Compact, Hero }
 /// <summary>The app's transport drawn the GPUI way: round buttons, a thin seek line, the time under the pointer.</summary>
 public sealed partial class KyTransport : UserControl
 {
-    private static readonly SolidColorBrush Dim = new(Windows.UI.Color.FromArgb(0xB3, 0xFF, 0xFF, 0xFF));
     private readonly DispatcherQueueTimer _clock;
     private readonly DispatcherQueueTimer _seek;
     private readonly TranslateTransform _previewShift = new();
@@ -118,9 +117,9 @@ public sealed partial class KyTransport : UserControl
     {
         var (side, step, play, sideGlyph, stepGlyph, playGlyph, gap) = _size switch
         {
-            TransportSize.Bar => (36.0, 40.0, 40.0, 14.0, 18.0, 18.0, 8.0),
+            TransportSize.Bar => (36.0, 40.0, 40.0, 14.0, 20.0, 22.0, 8.0),
             TransportSize.Compact => (40.0, 44.0, 48.0, 15.0, 20.0, 20.0, 8.0),
-            _ => (40.0, 52.0, 60.0, 17.0, 24.0, 26.0, 14.0),
+            _ => (44.0, 56.0, 64.0, 18.0, 26.0, 28.0, 16.0),
         };
         ButtonsRow.Spacing = gap;
         SizeButton(ShuffleButton, ShuffleGlyph, side, sideGlyph);
@@ -131,14 +130,20 @@ public sealed partial class KyTransport : UserControl
         var bar = _size == TransportSize.Bar;
         Grid.SetRow(SeekRow, bar ? 1 : 0);
         Grid.SetRow(ButtonsRow, bar ? 0 : 1);
-        SeekRow.Margin = bar ? new Thickness(0, 4, 0, 0) : new Thickness(0, 0, 0, _size == TransportSize.Hero ? 16 : 10);
-        // The full player is always dark: its quiet glyphs are 70 % white and its line is white. The bar keeps the theme's colours.
-        var plain = bar || global::Kopuz.Theme.HighContrast;
-        ShuffleButton.Foreground = RepeatButton.Foreground = Elapsed.Foreground = Duration.Foreground =
-            plain ? global::Kopuz.Theme.Brush("TextFillColorSecondaryBrush") : Dim;
-        SeekBar.Foreground = plain
-            ? global::Kopuz.Theme.Brush("AccentFillColorDefaultBrush")
-            : new SolidColorBrush(Windows.UI.Color.FromArgb(0xE6, 0xFF, 0xFF, 0xFF));
+        SeekRow.ColumnSpacing = 8;
+        SeekRow.ColumnDefinitions[0].MinWidth = SeekRow.ColumnDefinitions[2].MinWidth = bar ? 44 : 20;
+        Elapsed.FontSize = Duration.FontSize = 11;
+        SeekRow.Margin = bar ? new Thickness(0, 8, 0, 0) : new Thickness(0, 0, 0, _size == TransportSize.Hero ? 16 : 10);
+        Tint();
+    }
+
+    /// <summary>The bar keeps the theme's colours; the full player is always dark, and its line is white in the Windows look.</summary>
+    internal void Tint()
+    {
+        Brush Named(string key) => _size == TransportSize.Bar || global::Kopuz.Theme.HighContrast ? global::Kopuz.Theme.Brush(key) : global::Kopuz.Theme.Brush(key, dark: true);
+        ShuffleButton.Foreground = RepeatButton.Foreground = Elapsed.Foreground = Duration.Foreground = Named("TextFillColorSecondaryBrush");
+        PreviousButton.Foreground = NextButton.Foreground = Named(_size == TransportSize.Hero && KyLook.On ? "TextFillColorSecondaryBrush" : "TextFillColorPrimaryBrush");
+        SeekBar.Foreground = Named(_size == TransportSize.Bar || KyLook.On ? "AccentFillColorDefaultBrush" : "KyStrong");
     }
 
     private static void SizeButton(Control button, FontIcon glyph, double size, double glyphSize)

@@ -66,6 +66,7 @@ public partial class App : Application
                 return;
             }
             _mainInstance = main;
+            KY.KyLook.Install();
             WindowLog.Write($"launch {typeof(App).Assembly.GetName().Version}");
             main.Activated += OnRedirected;
 

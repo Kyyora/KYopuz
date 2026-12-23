@@ -68,6 +68,7 @@ public class KopuzPage : Page
                 }
                 UiText.Apply(this);
             };
+            KY.Graft.Page(this);
         }
         var revisit = _loaded >= 0 && Equals(Parameter, args.Parameter);
         Parameter = args.Parameter;

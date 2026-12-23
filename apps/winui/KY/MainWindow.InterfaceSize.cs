@@ -26,6 +26,8 @@ public sealed partial class MainWindow
 
     internal bool CanResizeInterface => _windowScale is not null;
 
+    internal object? KyPage => ContentFrame.Content;
+
     internal event Action? InterfaceSizeChanged;
 
     internal static string InterfaceSizeLabel(double size) => $"{size * 100:0}%";
@@ -66,6 +68,7 @@ public sealed partial class MainWindow
 
     private void SetUpInterfaceSize()
     {
+        KY.KyUpdates.Begin(DispatcherQueue);
         _windowScale = WindowScale.Find();
         if (_windowScale is null) WindowLog.Write("interface size unavailable");
         // Scrolling lists mark the wheel handled even when they leave Ctrl and the wheel alone.
@@ -100,7 +103,7 @@ public sealed partial class MainWindow
         var height = (_look == Look.Kopuz ? 32 : 48) / shrink;
         Root.RowDefinitions[0].Height = new GridLength(height);
         AppTitleBar.Height = height;
-        if (_nowPlaying is not null) _nowPlaying.TopInset = 52 / shrink;
+        if (_nowPlaying is not null) _nowPlaying.TopInset = height;
     }
 
     private void StepInterfaceSize(int step)

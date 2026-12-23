@@ -21,6 +21,7 @@ public sealed partial class PlayerBar : UserControl
     public PlayerBar()
     {
         InitializeComponent();
+        KY.Graft.Bar(this);
         _sleepClock = DispatcherQueue.CreateTimer();
         _sleepClock.Interval = TimeSpan.FromSeconds(1);
         _sleepClock.Tick += (_, _) => UpdatePills();

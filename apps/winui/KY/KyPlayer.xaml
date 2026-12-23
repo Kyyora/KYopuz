@@ -6,6 +6,7 @@
     xmlns:controls="using:Kopuz.Controls"
     xmlns:ky="using:Kopuz.KY"
     IsTabStop="True"
+    Foreground="{ThemeResource TextFillColorPrimaryBrush}"
     RequestedTheme="Dark">
 
     <Grid x:Name="Root" Background="#FF0B0B0B" TabFocusNavigation="Cycle">
@@ -33,21 +34,25 @@
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
-                <Grid Padding="24,0">
+                <Grid x:Name="StageHeader" Padding="24,0" Margin="0,0,0,8" Background="Transparent" PointerEntered="OnHeaderEntered" PointerExited="OnHeaderExited">
                     <Button x:Name="CloseButton" Style="{StaticResource RoundScrimButton}" HorizontalAlignment="Left" Click="OnClose"
                             AutomationProperties.AutomationId="NowPlayingCloseButton" AutomationProperties.Name="Close now playing" ToolTipService.ToolTip="Back (Esc)">
-                        <FontIcon Glyph="&#xE70D;" FontSize="18" />
+                        <FontIcon Glyph="&#xE70D;" FontSize="22" />
                     </Button>
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
-                        <ToggleButton x:Name="VisualizerToggle" Style="{StaticResource RoundToggle}" Width="36" Height="36" CornerRadius="18" Foreground="#B3FFFFFF" Click="OnToggleVisualizer"
+                    <!-- The GPUI app has none of these; they show for a pointer up here, and stand in the menu. -->
+                    <StackPanel x:Name="StageTools" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Opacity="0" GotFocus="OnToolsFocused" LostFocus="OnToolsLeft">
+                        <StackPanel.OpacityTransition>
+                            <ScalarTransition Duration="0:0:0.15" />
+                        </StackPanel.OpacityTransition>
+                        <ToggleButton x:Name="VisualizerToggle" Style="{StaticResource RoundToggle}" Width="36" Height="36" CornerRadius="18" Foreground="{ThemeResource KyCaption}" Click="OnToggleVisualizer"
                                       AutomationProperties.AutomationId="NowPlayingVisualizerToggle" AutomationProperties.Name="Visualizer" ToolTipService.ToolTip="Visualizer">
                             <FontIcon Glyph="&#xE9D9;" FontSize="16" />
                         </ToggleButton>
-                        <ToggleButton x:Name="AmbientToggle" Style="{StaticResource RoundToggle}" Width="36" Height="36" CornerRadius="18" Foreground="#B3FFFFFF" Click="OnToggleAmbient"
+                        <ToggleButton x:Name="AmbientToggle" Style="{StaticResource RoundToggle}" Width="36" Height="36" CornerRadius="18" Foreground="{ThemeResource KyCaption}" Click="OnToggleAmbient"
                                       AutomationProperties.AutomationId="NowPlayingAmbientToggle" AutomationProperties.Name="Ambient mode" ToolTipService.ToolTip="Ambient mode">
                             <FontIcon Glyph="&#xE708;" FontSize="16" />
                         </ToggleButton>
-                        <Button x:Name="FullscreenButton" Style="{StaticResource RoundButton}" Width="36" Height="36" CornerRadius="18" Foreground="#B3FFFFFF" Click="OnToggleFullscreen"
+                        <Button x:Name="FullscreenButton" Style="{StaticResource RoundButton}" Width="36" Height="36" CornerRadius="18" Foreground="{ThemeResource KyCaption}" Click="OnToggleFullscreen"
                                 AutomationProperties.AutomationId="NowPlayingFullscreenButton" AutomationProperties.Name="Toggle full screen" ToolTipService.ToolTip="Fullscreen (F11)">
                             <FontIcon x:Name="FullscreenGlyph" Glyph="&#xE740;" FontSize="16" />
                         </Button>
@@ -67,7 +72,7 @@
                     <Grid x:Name="VisualizerHost" Height="36" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Bottom" />
                 </Grid>
 
-                <Grid x:Name="Controls" Grid.Row="2" HorizontalAlignment="Center" Width="640" MaxWidth="640" Padding="40,8,40,0">
+                <Grid x:Name="Controls" Grid.Row="2" HorizontalAlignment="Center" Width="640" MaxWidth="640" Padding="24,16,24,0">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
@@ -85,31 +90,35 @@
                     <TextBlock x:Name="TitleText" Grid.ColumnSpan="3" HorizontalAlignment="Center" TextAlignment="Center" FontSize="28" FontWeight="SemiBold"
                                TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" AutomationProperties.HeadingLevel="Level1" />
 
-                    <StackPanel x:Name="MetaRow" Grid.Row="1" Grid.ColumnSpan="3" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,4,0,0" Spacing="6">
-                        <HyperlinkButton x:Name="ArtistLink" Padding="0" MinWidth="0" MinHeight="0" MaxWidth="260" Click="OnArtist" Foreground="#B3FFFFFF">
-                            <TextBlock x:Name="ArtistText" FontSize="16" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                    <StackPanel x:Name="MetaRow" Grid.Row="1" Grid.ColumnSpan="3" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,11,0,0" Spacing="8">
+                        <HyperlinkButton x:Name="ArtistLink" Padding="0" MinWidth="0" MinHeight="0" MaxWidth="284" Click="OnArtist">
+                            <TextBlock x:Name="ArtistText" FontSize="18" Foreground="{ThemeResource KyCaption}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
                         </HyperlinkButton>
-                        <TextBlock x:Name="DotText" Text="&#x2022;" FontSize="16" Foreground="#73FFFFFF" VerticalAlignment="Center" />
-                        <HyperlinkButton x:Name="AlbumLink" Padding="0" MinWidth="0" MinHeight="0" MaxWidth="260" Click="OnAlbum" Foreground="#73FFFFFF">
-                            <TextBlock x:Name="AlbumText" FontSize="16" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                        <TextBlock x:Name="DotText" Text="&#x2022;" FontSize="18" Foreground="{ThemeResource KyFaint}" Opacity="0.7" VerticalAlignment="Center" />
+                        <HyperlinkButton x:Name="AlbumLink" Padding="0" MinWidth="0" MinHeight="0" MaxWidth="284" Click="OnAlbum">
+                            <TextBlock x:Name="AlbumText" FontSize="18" Foreground="{ThemeResource KyFaint}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
                         </HyperlinkButton>
                     </StackPanel>
 
                     <StackPanel x:Name="ActionsRow" Grid.Row="2" Grid.ColumnSpan="3" HorizontalAlignment="Center" Orientation="Horizontal" Spacing="8" Margin="0,12,0,0">
-                        <ToggleButton x:Name="FavoriteButton" Style="{StaticResource RoundSoftToggle}" Foreground="#B3FFFFFF" Click="OnFavorite"
+                        <ToggleButton x:Name="FavoriteButton" Style="{StaticResource RoundSoftToggle}" Width="44" Height="44" CornerRadius="22" Foreground="{ThemeResource KyCaption}" Click="OnFavorite"
                                       AutomationProperties.Name="Add to favorites" ToolTipService.ToolTip="Add to favorites">
-                            <FontIcon x:Name="FavoriteGlyph" Glyph="&#xEB51;" FontSize="17" />
+                            <FontIcon x:Name="FavoriteGlyph" Glyph="&#xEB51;" FontSize="18" />
                         </ToggleButton>
-                        <Button x:Name="MoreButton" Style="{StaticResource RoundSoftButton}" Foreground="#B3FFFFFF"
+                        <Button x:Name="ShareButton" Style="{StaticResource RoundSoftButton}" Width="44" Height="44" CornerRadius="22" Foreground="{ThemeResource KyCaption}" Click="OnShare"
+                                AutomationProperties.AutomationId="NowPlayingShareButton" AutomationProperties.Name="Share" ToolTipService.ToolTip="Share">
+                            <FontIcon Glyph="&#xE72D;" FontSize="18" />
+                        </Button>
+                        <Button x:Name="MoreButton" Style="{StaticResource RoundSoftButton}" Width="44" Height="44" CornerRadius="22" Foreground="{ThemeResource KyCaption}"
                                 AutomationProperties.Name="More options for this song" ToolTipService.ToolTip="More options">
-                            <FontIcon Glyph="&#xE712;" FontSize="17" />
+                            <FontIcon Glyph="&#xE712;" FontSize="18" />
                             <Button.Flyout>
                                 <MenuFlyout x:Name="MoreMenu" Placement="Top" Opening="OnMoreOpening" />
                             </Button.Flyout>
                         </Button>
                     </StackPanel>
 
-                    <TextBlock x:Name="QualityText" Grid.Row="3" Grid.ColumnSpan="3" HorizontalAlignment="Center" FontSize="12" Foreground="#73FFFFFF" Margin="0,8,0,0" />
+                    <TextBlock x:Name="QualityText" Grid.Row="3" Grid.ColumnSpan="3" HorizontalAlignment="Center" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,8,0,0" />
 
                     <ky:KyTransport x:Name="PlayerTransport" Grid.Row="4" Grid.ColumnSpan="3" HorizontalAlignment="Stretch" Size="Hero" Margin="0,12,0,0" />
 
@@ -119,7 +128,7 @@
                 </Grid>
             </Grid>
 
-            <Grid x:Name="SideHost" Grid.Column="1" Background="#59000000" BorderBrush="#0DFFFFFF" BorderThickness="1,0,0,0" Visibility="Collapsed">
+            <Grid x:Name="SideHost" Grid.Column="1" Background="#73000000" BorderBrush="{ThemeResource KyHairline}" BorderThickness="1,0,0,0" Visibility="Collapsed">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
@@ -131,10 +140,10 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <Border Width="32" Height="32" />
-                    <Border Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center" Background="#14FFFFFF" CornerRadius="8" Padding="3">
-                        <StackPanel x:Name="SideTabs" Orientation="Horizontal" Spacing="2">
+                    <Border Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center" Background="{ThemeResource KyFill}" BorderBrush="{ThemeResource KyHairline}" BorderThickness="1" CornerRadius="8" Padding="4">
+                        <StackPanel x:Name="SideTabs" Orientation="Horizontal" Spacing="4">
+                            <RadioButton x:Name="QueueTab" Style="{StaticResource SegmentButton}" Content="Up Next" Tag="Queue" GroupName="NowPlayingSide" Checked="OnSideChecked" />
                             <RadioButton x:Name="LyricsTab" Style="{StaticResource SegmentButton}" Content="Lyrics" Tag="Lyrics" GroupName="NowPlayingSide" Checked="OnSideChecked" />
-                            <RadioButton x:Name="QueueTab" Style="{StaticResource SegmentButton}" Content="Up next" Tag="Queue" GroupName="NowPlayingSide" Checked="OnSideChecked" />
                             <RadioButton x:Name="PluginsTab" Style="{StaticResource SegmentButton}" Content="Plugins" Tag="Plugins" GroupName="NowPlayingSide" Visibility="Collapsed" Checked="OnSideChecked" />
                         </StackPanel>
                     </Border>

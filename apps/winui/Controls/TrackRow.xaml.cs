@@ -33,6 +33,7 @@ public sealed partial class TrackRow : UserControl
     public TrackRow()
     {
         InitializeComponent();
+        KY.Graft.Row(this);
         DataContextChanged += OnDataContextChanged;
         SizeChanged += (_, args) => ApplyWidth(args.NewSize.Width);
         // Row images and theme palettes can change while a cached page keeps these rows.

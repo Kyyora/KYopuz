@@ -74,6 +74,7 @@ public sealed class TileRowView : Grid
         };
         Unloaded += (_, _) => global::Kopuz.Theme.Changed -= OnThemeChanged;
         ContextRequested += OnContextRequested;
+        KY.Graft.Line(this);
     }
 
     private void OnThemeChanged() => Apply(forceTheme: true);

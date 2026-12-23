@@ -22,7 +22,7 @@ internal static partial class Actions
 {
     public static MenuFlyoutItem Add(MenuFlyout menu, string label, string glyph, Action action)
     {
-        var item = new MenuFlyoutItem { Text = WireText.T(label), Icon = new FontIcon { Glyph = glyph } };
+        var item = new MenuFlyoutItem { Text = WireText.T(label), Icon = new FontIcon { Glyph = KY.Graft.Glyph(label, glyph) } };
         item.Click += (_, _) => action();
         menu.Items.Add(item);
         return item;

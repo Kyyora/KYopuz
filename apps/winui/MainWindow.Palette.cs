@@ -72,7 +72,7 @@ public sealed partial class MainWindow
         var places = PalettePlaces().ToList();
 
         if (mode is PaletteMode.Everything or PaletteMode.Commands && CurrentTrackItem() is { } current && (!searching || Score(current.Title, query) >= 0))
-            sections.Add(new("Now playing", [current]));
+            sections.Add(KyCurrentTrack(searching) ?? new("Now playing", [current]));
 
         switch (mode)
         {

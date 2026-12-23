@@ -52,6 +52,7 @@ public sealed partial class SettingsPage : KopuzPage
 
         foreach (var category in Categories)
             _tabs.Items.Add(new SelectorBarItem { Text = WireText.T(category), Tag = category });
+        KY.KyUpdates.Tab(_tabs);
         _tabs.SelectionChanged += (sender, _) =>
         {
             if (_syncingTabs || sender.SelectedItem?.Tag is not string chosen || chosen == _category) return;
@@ -179,6 +180,7 @@ public sealed partial class SettingsPage : KopuzPage
         _body.Children.Clear();
         AddAppearance();
         _body.Children.Add(Disconnected());
+        KY.KyUpdates.Fill(_body);
     }
 
     protected override void ShowError(RpcException error)
@@ -205,6 +207,7 @@ public sealed partial class SettingsPage : KopuzPage
         if (_view.Config is not { } config) return;
         switch (_category)
         {
+            case "Updates": KY.KyUpdates.Fill(_body); break;
             case "Playback":
                 var devices = await OutputDevicesAsync(token);
                 token.ThrowIfCancellationRequested();
@@ -292,6 +295,7 @@ public sealed partial class SettingsPage : KopuzPage
             };
             _body.Children.Add(_noMatches);
         }
+        KY.Graft.Sections(_body);
     }
 
     private static Style Res(string key) => (Style)Application.Current.Resources[key];
@@ -586,7 +590,7 @@ public sealed partial class SettingsPage : KopuzPage
         var look = new ComboBox { ItemsSource = looks, MinWidth = 220, SelectedItem = looks.First(choice => choice.Value == Session.Window.Look) };
         look.SelectionChanged += (_, _) =>
         {
-            if (look.SelectedItem is not Choice<Look> chosen || chosen.Value == Session.Window.Look) return;
+            if (look.SelectedItem is not Choice<Look> chosen || KY.KyLook.Later(chosen.Value) || chosen.Value == Session.Window.Look) return;
             Session.Window.Look = chosen.Value;
             Reload();
         };

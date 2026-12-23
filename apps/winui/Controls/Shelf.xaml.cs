@@ -18,8 +18,8 @@ public sealed class ShelfModel
 /// <summary>A titled, horizontally sliding row of tiles with zero nested ScrollViewers and in-place TileView reuse.</summary>
 public sealed partial class Shelf : UserControl
 {
-    private const double TileSlotWidth = 184; // 180px TileView + 4px spacing
-    private const double StripPaddingX = 60;  // 30px left + 30px right
+    private static double TileSlotWidth => KY.KyLook.On ? KY.Graft.ShelfSlot : 184; // 180px TileView + 4px spacing
+    private static double StripPaddingX => KY.KyLook.On ? KY.Graft.ShelfEnds : 60;  // 30px left + 30px right
 
     private readonly StripScroller _scroller;
     private IReadOnlyList<Tile> _tiles = [];
@@ -34,6 +34,7 @@ public sealed partial class Shelf : UserControl
     public Shelf()
     {
         InitializeComponent();
+        KY.Graft.Shelf(this);
         _scroller = new StripScroller(Viewport, Strip, TotalWidth, _ =>
         {
             EnsureMaterialized();

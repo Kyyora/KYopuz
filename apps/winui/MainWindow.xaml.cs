@@ -626,6 +626,7 @@ public sealed partial class MainWindow : Window
         get => _look;
         set
         {
+            if (KY.KyLook.Later(value)) return;
             _look = value;
             global::Kopuz.Theme.Current = value;
             global::Kopuz.Theme.SaveLook(value);
@@ -1051,7 +1052,7 @@ public sealed partial class MainWindow : Window
         var showDiscover = Session.Capabilities.Discover || Session.Capabilities.CompletePlayHistory;
         DiscoverItem.Visibility = showDiscover ? Visibility.Visible : Visibility.Collapsed;
         GenresItem.Visibility = Session.HasGenres ? Visibility.Visible : Visibility.Collapsed;
-        if (!showDiscover && ContentFrame.Content is DiscoverPage) Navigate(typeof(HomePage));
+        if (!showDiscover && !KY.KyLook.On && ContentFrame.Content is DiscoverPage) Navigate(typeof(HomePage));
         UpdatePlaylists();
         UpdateDragRegions();
     }
@@ -1247,7 +1248,7 @@ public sealed partial class MainWindow : Window
             Nav.IsEnabled = false;
             Player.IsEnabled = false;
             Canvas.SetZIndex(AppTitleBar, 3);
-            AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
+            AppWindow.TitleBar.PreferredHeightOption = KY.KyLook.On ? TitleBarHeightOption.Standard : TitleBarHeightOption.Tall;
             BackButton.Visibility = SearchBox.Visibility = SourceButton.Visibility = Identity.Visibility = Visibility.Collapsed;
             _nowPlaying.Activate();
         }

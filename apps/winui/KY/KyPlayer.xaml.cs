@@ -32,9 +32,9 @@ public sealed partial class KyPlayer : UserControl
     {
         InitializeComponent();
         Queue.HeaderVisible = false;
+        if (KyLook.On) Queue.Margin = new Thickness(0);
+        Graft.Side(Queue);
         PlayerTransport.Active = false;
-        Volume.Fill = new SolidColorBrush(Windows.UI.Color.FromArgb(0xE6, 0xFF, 0xFF, 0xFF));
-        Volume.GlyphBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(0xB3, 0xFF, 0xFF, 0xFF));
         CoverFrame.Shadow = new ThemeShadow();
         CoverFrame.Translation = new System.Numerics.Vector3(0, 0, 32);
         CoverSlot.SizeChanged += (_, args) => LayoutCover(args.NewSize);
@@ -51,6 +51,7 @@ public sealed partial class KyPlayer : UserControl
             Session.ConfigChanged += Update;
             Session.PluginsChanged += OnPluginsChanged;
             global::Kopuz.Theme.Changed += OnThemeChanged;
+            Tint();
             Update();
             ApplySide();
         };
@@ -69,15 +70,49 @@ public sealed partial class KyPlayer : UserControl
         KeyDown += OnKeyDown;
     }
 
-    /// <summary>The space above the first row, which the caption buttons take.</summary>
+    /// <summary>The height of the window's title strip: the Kopuz look keeps it above the player, the Windows look lets the player run up behind it.</summary>
     internal double TopInset
     {
         set
         {
-            var top = Math.Max(0, value - 12);
-            Stage.Padding = new Thickness(0, top, 0, 28);
-            SideHeader.Padding = new Thickness(16, top, 16, 12);
+            var under = Math.Max(0, value - 8);
+            Stage.Padding = new Thickness(0, KyLook.On ? value + 20 : under, 0, 32);
+            SideHeader.Padding = new Thickness(16, KyLook.On ? value + 12 : under, 16, 12);
         }
+    }
+
+    private bool _toolsWanted;
+
+    /// <summary>The stage's extra buttons show while a pointer or the keyboard is at them, and while one of them is on.</summary>
+    private void ShowTools(bool? wanted = null)
+    {
+        _toolsWanted = wanted ?? _toolsWanted;
+        StageTools.Opacity = _toolsWanted || _visualizer || _ambient ? 1 : 0;
+    }
+
+    private void OnHeaderEntered(object sender, PointerRoutedEventArgs args) => ShowTools(true);
+
+    private void OnHeaderExited(object sender, PointerRoutedEventArgs args) => ShowTools(false);
+
+    private void OnToolsFocused(object sender, RoutedEventArgs args) => ShowTools(true);
+
+    private void OnToolsLeft(object sender, RoutedEventArgs args) => ShowTools(false);
+
+    private void OnShare(object sender, RoutedEventArgs args)
+    {
+        if (Session.Daemon.Track is { } track) _ = Actions.ShareAsync(track);
+    }
+
+    /// <summary>The player's own colours: the palette's where it is a dark one, plain white on a light one, for the player is always dark.</summary>
+    private void Tint()
+    {
+        Volume.Fill = global::Kopuz.Theme.Brush("KyStrong", dark: true);
+        Volume.GlyphBrush = global::Kopuz.Theme.Brush("TextFillColorSecondaryBrush", dark: true);
+        PlayerTransport.Tint();
+        var ground = KyLook.On && global::Kopuz.Theme.Brush("KyGround", dark: true) is SolidColorBrush { Color: var own } ? own : Microsoft.UI.Colors.Black;
+        Darken.Fill = new SolidColorBrush(ground);
+        Scrim.Opacity = KyLook.On ? 0 : 1;
+        SideHost.Background = new SolidColorBrush(Windows.UI.Color.FromArgb(KyLook.On ? (byte)64 : (byte)89, ground.R, ground.G, ground.B));
     }
 
     private void BuildVisualizer()
@@ -111,6 +146,7 @@ public sealed partial class KyPlayer : UserControl
     {
         var fill = global::Kopuz.Theme.Brush("AccentFillColorDefaultBrush", dark: true);
         foreach (var bar in _bars) bar.Fill = fill;
+        Tint();
         ApplyHighContrast();
         SyncVisualizerTimer();
     }
@@ -223,6 +259,7 @@ public sealed partial class KyPlayer : UserControl
         if (_side == "None" || !_ambient) return;
         _ambient = false;
         AmbientToggle.IsChecked = false;
+        ShowTools();
         ApplyAlbum();
         QualityText.Visibility = ActualHeight >= 760 ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -253,7 +290,7 @@ public sealed partial class KyPlayer : UserControl
         ArtistLink.IsEnabled = track?.Credits.Any(credit => credit.HasKey) == true;
         ApplyAlbum();
         AlbumLink.IsEnabled = track?.AlbumId.Length > 0;
-        MoreButton.IsEnabled = track is not null;
+        MoreButton.IsEnabled = ShareButton.IsEnabled = track is not null;
         QualityText.Text = Quality(track);
         var key = Art.For(track);
         Art.SetKey(Cover, key);
@@ -296,7 +333,7 @@ public sealed partial class KyPlayer : UserControl
     }
 
     /// <summary>The words are always light here, so a bright cover is never shown as it is.</summary>
-    private const double MinDarkening = 0.60;
+    private static readonly double MinDarkening = KyLook.On ? 0.72 : 0.60;
 
     private static string Quality(TrackInfo? track)
     {
@@ -325,7 +362,7 @@ public sealed partial class KyPlayer : UserControl
     private void LayoutCover(Windows.Foundation.Size slot)
     {
         if (slot.Width <= 0 || slot.Height <= 0) return;
-        var side = Math.Clamp(Math.Min(0.9 * (slot.Width - 80), slot.Height - 24), 120, 720);
+        var side = Math.Clamp(Math.Min(0.9 * (slot.Width - 80), slot.Height - 24), 120, 840);
         CoverFrame.Width = CoverFrame.Height = side;
         VisualizerHost.Width = side;
         VisualizerHost.MaxWidth = side;
@@ -344,7 +381,7 @@ public sealed partial class KyPlayer : UserControl
         var stageWidth = size.Width - (showSide ? sideWidth : 0);
         var controlsWidth = Math.Max(0, Math.Min(stageWidth, 640));
         Controls.Width = controlsWidth;
-        var innerControls = Math.Max(0, controlsWidth - 80);
+        var innerControls = Math.Max(0, controlsWidth - 48);
 
         TitleText.FontSize = compact ? 22 : 28;
         TitleText.TextWrapping = compact ? TextWrapping.NoWrap : TextWrapping.Wrap;
@@ -385,14 +422,14 @@ public sealed partial class KyPlayer : UserControl
             Place(VolumeRow, 5, 0, 3);
             ActionsRow.HorizontalAlignment = HorizontalAlignment.Center;
             ActionsRow.VerticalAlignment = VerticalAlignment.Center;
-            ActionsRow.Margin = new Thickness(0, 12, 0, 0);
-            QualityText.Margin = new Thickness(0, 12, 0, 0);
+            ActionsRow.Margin = new Thickness(0, 13, 0, 0);
+            QualityText.Margin = new Thickness(0, 11, 0, 0);
             PlayerTransport.HorizontalAlignment = HorizontalAlignment.Stretch;
             PlayerTransport.VerticalAlignment = VerticalAlignment.Center;
-            PlayerTransport.Margin = new Thickness(0, 16, 0, 0);
+            PlayerTransport.Margin = new Thickness(0, 17, 0, 0);
             VolumeRow.HorizontalAlignment = HorizontalAlignment.Center;
             VolumeRow.VerticalAlignment = VerticalAlignment.Center;
-            VolumeRow.Margin = new Thickness(0, 12, 0, 0);
+            VolumeRow.Margin = new Thickness(0, 15, 0, 0);
             VolumeRow.Width = 288;
             VolumeRow.MaxWidth = 288;
             PlayerTransport.Size = TransportSize.Hero;
@@ -439,12 +476,14 @@ public sealed partial class KyPlayer : UserControl
     {
         _visualizer = VisualizerToggle.IsChecked == true;
         VisualizerHost.Visibility = _visualizer ? Visibility.Visible : Visibility.Collapsed;
+        ShowTools();
         SyncVisualizerTimer();
     }
 
     private void OnToggleAmbient(object sender, RoutedEventArgs args)
     {
         _ambient = AmbientToggle.IsChecked == true;
+        ShowTools();
         ApplyAlbum();
         QualityText.Visibility = !_ambient && ActualHeight >= 760 ? Visibility.Visible : Visibility.Collapsed;
         if (_ambient && _side != "None")
@@ -485,6 +524,24 @@ public sealed partial class KyPlayer : UserControl
     private void OnMoreOpening(object? sender, object args)
     {
         Actions.PlayingMenu(MoreMenu);
+        MoreMenu.Items.Add(new MenuFlyoutSeparator());
+        void Mode(string name, string glyph, bool on, Action click)
+        {
+            var item = new MenuFlyoutItem { Text = WireText.T(name), Icon = new FontIcon { Glyph = on ? "\uE73E" : glyph } };
+            item.Click += (_, _) => click();
+            MoreMenu.Items.Add(item);
+        }
+        Mode("Visualizer", "\uE9D9", _visualizer, () =>
+        {
+            VisualizerToggle.IsChecked = !_visualizer;
+            OnToggleVisualizer(MoreMenu, new RoutedEventArgs());
+        });
+        Mode("Ambient mode", "\uE708", _ambient, () =>
+        {
+            AmbientToggle.IsChecked = !_ambient;
+            OnToggleAmbient(MoreMenu, new RoutedEventArgs());
+        });
+        Mode("Fullscreen", "\uE740", Session.Window.AppWindow.Presenter.Kind == AppWindowPresenterKind.FullScreen, ToggleFullscreen);
         UiText.Apply(MoreMenu);
     }
 

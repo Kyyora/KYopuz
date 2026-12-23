@@ -272,6 +272,7 @@ internal static class Theme
         var themed = new ResourceDictionary();
         Toggles(themed, palette, dark);
         if (palette is not null) Kopuz(themed, palette);
+        if (palette is not null) KY.KyLook.Paint(themed, palette);
         resources.ThemeDictionaries[dark ? "Dark" : "Light"] = themed;
         Overrides = themed;
         SyncAppPopupOverrides(palette is not null ? themed : null, dark);
@@ -538,6 +539,7 @@ internal static class Theme
             if (stream.Size == 0) return null;
             stream.Seek(0);
             var decoder = await global::Windows.Graphics.Imaging.BitmapDecoder.CreateAsync(stream);
+            if (await KY.KyPalette.ReadAsync(decoder, mode) is { } exact) return exact;
             var transform = new global::Windows.Graphics.Imaging.BitmapTransform { ScaledWidth = 32, ScaledHeight = 32 };
             var pixels = (await decoder.GetPixelDataAsync(
                 global::Windows.Graphics.Imaging.BitmapPixelFormat.Rgba8,

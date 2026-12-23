@@ -11,6 +11,7 @@ public sealed partial class TrackHeader : UserControl
     public TrackHeader()
     {
         InitializeComponent();
+        KY.Graft.Header(this);
         SizeChanged += (_, args) => Apply(args.NewSize.Width - 72);
         Loaded += (_, _) =>
         {

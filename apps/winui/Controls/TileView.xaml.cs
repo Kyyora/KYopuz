@@ -47,6 +47,7 @@ public sealed partial class TileView : UserControl
     public TileView()
     {
         InitializeComponent();
+        KY.Graft.Tile(this);
         DataContextChanged += (_, _) =>
         {
             SetHover(false);
