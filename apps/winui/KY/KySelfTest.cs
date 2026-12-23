@@ -17,7 +17,7 @@ namespace Kopuz.KY;
 /// through all its pages by itself, writes what went wrong there and closes. KYOPUZ_SELFTEST_MUSIC names a folder of
 /// songs for it; it is only ever run on a library of its own.
 /// </summary>
-internal static class KySelfTest
+internal static partial class KySelfTest
 {
     private static readonly string? Report = Environment.GetEnvironmentVariable("KYOPUZ_SELFTEST");
     private static readonly List<string> Wrong = [];
@@ -51,20 +51,23 @@ internal static class KySelfTest
             await Task.Delay(1500);
             var song = await SongAsync();
             foreach (var (name, page, parameter) in Pages(song))
-            {
-                // Until the page has been laid out and the app has nothing more urgent to do.
-                var (clock, calm) = (System.Diagnostics.Stopwatch.StartNew(), new TaskCompletionSource());
-                Session.Navigate(page, parameter);
-                window.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, calm.SetResult);
-                await calm.Task;
-                ms[name] = clock.ElapsedMilliseconds;
-                await Task.Delay(700);
-                if (window.KyPage is not { } now || now.GetType() != page) Fail($"{name} did not open");
-                else if (Graft.Find<TextBlock>((DependencyObject)now) is null) Fail($"{name} is empty");
-                else if (KyLook.On && !Graft.Fitted((KopuzPage)now)) Fail($"look, {name} was not rearranged");
-                else seen.Add(name);
-                if (window.KyPage is DependencyObject open) shown[name] = Count(open);
-            }
+                await Step(name, async () =>
+                {
+                    // Until the page has been laid out and the app has nothing more urgent to do.
+                    var (clock, calm) = (System.Diagnostics.Stopwatch.StartNew(), new TaskCompletionSource());
+                    Session.Navigate(page, parameter);
+                    window.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, calm.SetResult);
+                    await calm.Task;
+                    ms[name] = clock.ElapsedMilliseconds;
+                    await Task.Delay(700);
+                    if (window.KyPage is not { } now || now.GetType() != page) Fail($"{name} did not open");
+                    else if (Graft.Find<TextBlock>((DependencyObject)now) is null) Fail($"{name} is empty");
+                    else if (KyLook.On && !Graft.Fitted((KopuzPage)now)) Fail($"look, {name} was not rearranged");
+                    else seen.Add(name);
+                    if (window.KyPage is not DependencyObject open) return;
+                    shown[name] = Count(open);
+                    await MenusAsync(name, open, shown);
+                });
             foreach (var pane in new[] { SidePane.Queue, SidePane.Lyrics, SidePane.None })
             {
                 window.SetPane(pane);
@@ -86,7 +89,12 @@ internal static class KySelfTest
                 window.InterfaceSize = size;
             }
             else Fail("the interface size does not work");
-            Keep(window);
+            await Step("saved files", () =>
+            {
+                Keep(window);
+                return Task.CompletedTask;
+            });
+            await HandsAsync(window, song, shown);
             if (!window.KyBackdropWorks) Fail("the cover background does not work");
         }
         catch (Exception error)
@@ -120,8 +128,6 @@ internal static class KySelfTest
     /// </summary>
     private static void Keep(MainWindow window)
     {
-        static object? Call(object on, string name, params object?[] with) => (on as Type ?? on.GetType())
-            .GetMethod(name, BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)?.Invoke(on is Type ? null : on, with);
         Call(typeof(HomeSections), "Save", HomeSections.Load(), 320.0);
         HomeSections.Load();
         if (File.Exists(Path.Combine(App.SettingsPath, "home.json")) && HomeSections.HeroHeight != 320) Fail("the Home layout is not read back");
