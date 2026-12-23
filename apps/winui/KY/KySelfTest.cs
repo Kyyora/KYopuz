@@ -32,6 +32,7 @@ internal static class KySelfTest
         if (!On || _begun) return;
         _begun = true;
         var seen = new List<string>();
+        var ms = new Dictionary<string, long>();
         Application.Current.UnhandledException += (_, args) => Fail($"unhandled: {args.Message}");
         try
         {
@@ -41,7 +42,12 @@ internal static class KySelfTest
             var song = await SongAsync();
             foreach (var (name, page, parameter) in Pages(song))
             {
+                // Until the page has been laid out and the app has nothing more urgent to do.
+                var (clock, calm) = (System.Diagnostics.Stopwatch.StartNew(), new TaskCompletionSource());
                 Session.Navigate(page, parameter);
+                window.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, calm.SetResult);
+                await calm.Task;
+                ms[name] = clock.ElapsedMilliseconds;
                 await Task.Delay(700);
                 if (window.KyPage is not { } shown || shown.GetType() != page) Fail($"{name} did not open");
                 else if (Graft.Find<TextBlock>((DependencyObject)shown) is null) Fail($"{name} is empty");
@@ -75,7 +81,7 @@ internal static class KySelfTest
         {
             string[] wrong;
             lock (Wrong) wrong = [.. Wrong.Distinct()];
-            File.WriteAllText(Report!, JsonSerializer.Serialize(new { ok = wrong.Length == 0, look = Theme.Current.ToString(), pages = seen, wrong }));
+            File.WriteAllText(Report!, JsonSerializer.Serialize(new { ok = wrong.Length == 0, look = Theme.Current.ToString(), pages = seen, ms, wrong }));
         }
         finally
         {
