@@ -215,8 +215,25 @@ internal static class KyUpdates
             WindowLog.Write($"ky restart: {error}");
             return false;
         }
-        Session.Window.QuitForUpdate();
+        Leave();
         return true;
+    }
+
+    /// <summary>Pauses first: the service writes down where the song is, and the next start goes on from there.</summary>
+    private static async void Leave()
+    {
+        try
+        {
+            if (Session.Daemon.Playing)
+            {
+                Session.Daemon.Pause();
+                await Task.Delay(400);
+            }
+        }
+        finally
+        {
+            Session.Window.QuitForUpdate();
+        }
     }
 
     private static Process Start(params string[] words)

@@ -189,7 +189,7 @@ internal static class KyLook
             "GridViewItemBackgroundSelectedPointerOver", "GridViewItemBackgroundSelectedPressed");
         Set(Color.FromArgb(0, 0, 0, 0), "ListViewItemSelectionIndicatorBrush", "ListViewItemSelectionIndicatorPointerOverBrush", "ListViewItemSelectionIndicatorPressedBrush");
         Set(raised, "ToolTipBackground", "ToolTipBackgroundBrush", "MenuFlyoutPresenterBackground", "FlyoutPresenterBackground", "ComboBoxDropDownBackground", "ContentDialogBackground");
-        Set(text, "ToolTipForeground", "ToolTipForegroundBrush", "MenuFlyoutItemForeground", "InfoBarTitleForeground", "InfoBarMessageForeground",
+        Set(text, "ToolTipForeground", "ToolTipForegroundBrush", "MenuFlyoutItemForeground", "InfoBarTitleForeground", "InfoBarMessageForeground", "ContentDialogForeground",
             "AppBarButtonForeground", "AppBarButtonForegroundPointerOver", "AppBarButtonForegroundPressed");
         foreach (var item in new[] { "ListViewItem", "GridViewItem", "ComboBoxItem" })
             Set(text, $"{item}Foreground", $"{item}ForegroundPointerOver", $"{item}ForegroundPressed", $"{item}ForegroundSelected",
