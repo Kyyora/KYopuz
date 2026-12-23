@@ -148,4 +148,10 @@ public sealed partial class MainWindow
         _sizeHintTimer.Stop();
         _sizeHintTimer.Start();
     }
+
+    /// <summary>Takes a notice away once it is no longer true.</summary>
+    internal void KyCloseNotice(string text)
+    {
+        if (Notice.IsOpen && Notice.Message == WireText.T(text)) Notice.IsOpen = false;
+    }
 }

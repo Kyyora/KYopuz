@@ -16,12 +16,17 @@ internal static class KyLook
     /// <summary>Settled when the app starts: controls are built once for one look, so changing it takes a restart.</summary>
     public static bool On { get; } = Theme.Current == Look.Kopuz;
 
+    private static string? _asked;
+
     /// <summary>Keeps another look for the next start and offers that start; true when there is nothing to change now.</summary>
     public static bool Later(Look look)
     {
         Theme.SaveLook(look);
+        if (_asked is not null) Session.Window.KyCloseNotice(_asked);
+        _asked = null;
         if (look == Theme.Current) return true;
-        Session.Notify($"Kopuz has its {(look == Look.Kopuz ? "Kopuz" : "Windows")} look when it opens again.", InfoBarSeverity.Informational, "Restart now", () =>
+        _asked = $"Kopuz has its {(look == Look.Kopuz ? "Kopuz" : "Windows")} look when it opens again.";
+        Session.Notify(_asked, InfoBarSeverity.Informational, "Restart now", () =>
         {
             if (!KyUpdates.Restart()) Session.Window.QuitForUpdate();
         }, persistent: true);
@@ -184,7 +189,8 @@ internal static class KyLook
             "GridViewItemBackgroundSelectedPointerOver", "GridViewItemBackgroundSelectedPressed");
         Set(Color.FromArgb(0, 0, 0, 0), "ListViewItemSelectionIndicatorBrush", "ListViewItemSelectionIndicatorPointerOverBrush", "ListViewItemSelectionIndicatorPressedBrush");
         Set(raised, "ToolTipBackground", "ToolTipBackgroundBrush", "MenuFlyoutPresenterBackground", "FlyoutPresenterBackground", "ComboBoxDropDownBackground", "ContentDialogBackground");
-        Set(text, "ToolTipForeground", "ToolTipForegroundBrush", "MenuFlyoutItemForeground");
+        Set(text, "ToolTipForeground", "ToolTipForegroundBrush", "MenuFlyoutItemForeground", "InfoBarTitleForeground", "InfoBarMessageForeground",
+            "AppBarButtonForeground", "AppBarButtonForegroundPointerOver", "AppBarButtonForegroundPressed");
         foreach (var item in new[] { "ListViewItem", "GridViewItem", "ComboBoxItem" })
             Set(text, $"{item}Foreground", $"{item}ForegroundPointerOver", $"{item}ForegroundPressed", $"{item}ForegroundSelected",
                 $"{item}ForegroundSelectedPointerOver", $"{item}ForegroundSelectedPressed", $"{item}ForegroundSelectedUnfocused");
