@@ -1,9 +1,12 @@
+using System.Numerics;
 using Kopuz.Controls;
 using Kopuz.V1;
+using Microsoft.UI.Composition;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
@@ -23,7 +26,7 @@ public sealed partial class KyPlayer : UserControl
     private bool _visualizer;
     private bool _windowVisible = true;
     private readonly Rectangle[] _bars = new Rectangle[VisualizerBars];
-    private readonly Microsoft.UI.Xaml.Media.ScaleTransform[] _barScales = new Microsoft.UI.Xaml.Media.ScaleTransform[VisualizerBars];
+    private readonly Visual[] _barVisuals = new Visual[VisualizerBars];
     private readonly double[] _barHeights = new double[VisualizerBars];
     private readonly DispatcherQueueTimer _vizTimer;
     private double _vizPhase;
@@ -134,24 +137,29 @@ public sealed partial class KyPlayer : UserControl
         for (var i = 0; i < VisualizerBars; i++)
         {
             VisualizerHost.ColumnDefinitions.Add(new ColumnDefinition());
-            var scale = new Microsoft.UI.Xaml.Media.ScaleTransform { ScaleY = 4.0 / VisualizerMaxHeight };
             var bar = new Rectangle
             {
                 Height = VisualizerMaxHeight,
                 RadiusX = 2,
                 RadiusY = 2,
                 VerticalAlignment = VerticalAlignment.Bottom,
-                RenderTransformOrigin = new Windows.Foundation.Point(0.5, 1.0),
-                RenderTransform = scale,
                 Fill = fill,
                 Opacity = 0.85,
             };
             Grid.SetColumn(bar, i);
             VisualizerHost.Children.Add(bar);
             _bars[i] = bar;
-            _barScales[i] = scale;
-            _barHeights[i] = 4.0;
+            _barVisuals[i] = ElementCompositionPreview.GetElementVisual(bar);
+            _barVisuals[i].CenterPoint = new Vector3(0, (float)VisualizerMaxHeight, 0);
+            SetBar(i, 4.0);
         }
+    }
+
+    /// <summary>Straight to the compositor: a transform on 24 elements has the whole window walked thirty times a second.</summary>
+    private void SetBar(int i, double height)
+    {
+        _barHeights[i] = height;
+        _barVisuals[i].Scale = new Vector3(1, (float)(height / VisualizerMaxHeight), 1);
     }
 
     private void OnThemeChanged()
@@ -186,11 +194,7 @@ public sealed partial class KyPlayer : UserControl
             if (_vizTimer.IsRunning) _vizTimer.Stop();
             if (_visualizer)
             {
-                for (var i = 0; i < VisualizerBars; i++)
-                {
-                    _barHeights[i] = 4.0;
-                    _barScales[i].ScaleY = 4.0 / VisualizerMaxHeight;
-                }
+                for (var i = 0; i < VisualizerBars; i++) SetBar(i, 4.0);
             }
         }
     }
@@ -208,8 +212,7 @@ public sealed partial class KyPlayer : UserControl
         for (var i = 0; i < VisualizerBars; i++)
         {
             var target = 6 + 28 * Math.Abs(Math.Sin(_vizPhase * (0.7 + (i % 5) * 0.18) + i * 0.55) * Math.Cos(_vizPhase * 0.41 + i * 0.27));
-            _barHeights[i] = _barHeights[i] * 0.55 + target * 0.45;
-            _barScales[i].ScaleY = _barHeights[i] / VisualizerMaxHeight;
+            SetBar(i, _barHeights[i] * 0.55 + target * 0.45);
         }
     }
 
