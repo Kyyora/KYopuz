@@ -32,7 +32,7 @@ internal static class KyUpdates
     private static string? _failed;
     private static DateTime? _checked;
     private static Version? _current, _previous, _newest;
-    private static string _mod = "", _modNext = "", _modReady = "";
+    private static string _mod = "", _modNext = "", _modReady = "", _held = "";
     private static long _size;
     private static string? _told;
     private static DispatcherQueueTimer? _timer;
@@ -93,6 +93,7 @@ internal static class KyUpdates
         _size = 0;
         var app = Child(answer, "app");
         failed = Text(app, "error");
+        _held = Text(Child(app, "held"), "nightly");
         if (Child(app, "newest") is { ValueKind: JsonValueKind.Object } newest && Later(Text(newest, "build"), _current?.Build ?? ""))
         {
             _newest = Notes(Text(newest, "build"), Text(newest, "body"));
@@ -305,6 +306,7 @@ internal static class KyUpdates
                 : _step == Step.Working ? "You can go on listening."
                 : _newest is not null ? Parts($"Version {_newest.Build}", _size > 0 ? $"{_size / 1048576.0:0} MB" : "", "built and tested before it got here")
                 : _modNext.Length > 0 ? $"KYopuz and Lyrics+ {_modNext}"
+                : _held.Length > 0 ? $"Kopuz {_held} is out, but it changed something KYopuz builds on, so it waits until that is fitted. Yours goes on working."
                 : _checked is { } at ? $"Checked at {at:t}. Kopuz looks again by itself every six hours." : "Kopuz looks by itself every six hours."));
             act.Content = _step == Step.Ready ? "Restart now" : New ? "Update" : "Check now";
             if (_step == Step.Ready || New) act.Style = Application.Current.Resources["AccentButtonStyle"] as Style;
