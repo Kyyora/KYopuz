@@ -25,7 +25,7 @@ internal sealed class Taskbar : IDisposable
     private readonly SubclassProc _proc;
     private readonly uint _created = RegisterWindowMessage("TaskbarButtonCreated");
     private readonly Action<uint> _clicked;
-    private ITaskbarList3? _list;
+    private KY.KyTaskbarList? _list;
     private IntPtr _previousIcon;
     private IntPtr _playIcon;
     private IntPtr _pauseIcon;
@@ -75,7 +75,7 @@ internal sealed class Taskbar : IDisposable
         if (_disposed) return;
         try
         {
-            _list ??= (ITaskbarList3)new TaskbarList();
+            _list ??= new KY.KyTaskbarList();
             _list.HrInit();
             _lastProgressState = -1;
             _lastProgressBucket = ulong.MaxValue;
@@ -316,29 +316,5 @@ internal sealed class Taskbar : IDisposable
         [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)]
         public string szTip;
         public uint dwFlags;
-    }
-
-    [ComImport, Guid("56FDF344-FD6D-11d0-958A-006097C9A090")]
-    private class TaskbarList
-    {
-    }
-
-    [ComImport, Guid("ea1afb91-9e28-4b86-90e9-9e9f8a5eefaf"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    private interface ITaskbarList3
-    {
-        void HrInit();
-        void AddTab(IntPtr window);
-        void DeleteTab(IntPtr window);
-        void ActivateTab(IntPtr window);
-        void SetActiveAlt(IntPtr window);
-        void MarkFullscreenWindow(IntPtr window, [MarshalAs(UnmanagedType.Bool)] bool fullscreen);
-        void SetProgressValue(IntPtr window, ulong completed, ulong total);
-        void SetProgressState(IntPtr window, int flags);
-        void RegisterTab(IntPtr tab, IntPtr window);
-        void UnregisterTab(IntPtr tab);
-        void SetTabOrder(IntPtr tab, IntPtr before);
-        void SetTabActive(IntPtr tab, IntPtr window, uint reserved);
-        [PreserveSig] int ThumbBarAddButtons(IntPtr window, uint count, [MarshalAs(UnmanagedType.LPArray)] THUMBBUTTON[] buttons);
-        [PreserveSig] int ThumbBarUpdateButtons(IntPtr window, uint count, [MarshalAs(UnmanagedType.LPArray)] THUMBBUTTON[] buttons);
     }
 }

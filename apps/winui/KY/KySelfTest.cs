@@ -5,6 +5,7 @@ using Kopuz.Pages;
 using Kopuz.V1;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using ArtistPage = Kopuz.Pages.ArtistPage;
 
 namespace Kopuz.KY;
@@ -20,6 +21,9 @@ internal static class KySelfTest
     private static readonly List<string> Wrong = [];
     private static bool _begun;
 
+    /// <summary>In a native build: what Windows was handed without a word about it (KyNative.cs).</summary>
+    public static readonly HashSet<string> Missed = [];
+
     public static bool On => Report is { Length: > 0 };
 
     public static void Fail(string what)
@@ -33,6 +37,7 @@ internal static class KySelfTest
         _begun = true;
         var seen = new List<string>();
         var ms = new Dictionary<string, long>();
+        var shown = new Dictionary<string, int[]>();
         // What had to be compiled on the way: next to nothing in a build that comes compiled.
         long[] Compiled() => [System.Runtime.JitInfo.GetCompiledMethodCount(), (long)System.Runtime.JitInfo.GetCompilationTime().TotalMilliseconds];
         long[][] compiled = [Compiled(), []];
@@ -52,10 +57,11 @@ internal static class KySelfTest
                 await calm.Task;
                 ms[name] = clock.ElapsedMilliseconds;
                 await Task.Delay(700);
-                if (window.KyPage is not { } shown || shown.GetType() != page) Fail($"{name} did not open");
-                else if (Graft.Find<TextBlock>((DependencyObject)shown) is null) Fail($"{name} is empty");
-                else if (KyLook.On && !Graft.Fitted((KopuzPage)shown)) Fail($"look, {name} was not rearranged");
+                if (window.KyPage is not { } now || now.GetType() != page) Fail($"{name} did not open");
+                else if (Graft.Find<TextBlock>((DependencyObject)now) is null) Fail($"{name} is empty");
+                else if (KyLook.On && !Graft.Fitted((KopuzPage)now)) Fail($"look, {name} was not rearranged");
                 else seen.Add(name);
+                if (window.KyPage is DependencyObject open) shown[name] = Count(open);
             }
             foreach (var pane in new[] { SidePane.Queue, SidePane.Lyrics, SidePane.None })
             {
@@ -85,12 +91,27 @@ internal static class KySelfTest
             string[] wrong;
             lock (Wrong) wrong = [.. Wrong.Distinct()];
             compiled[1] = Compiled();
-            File.WriteAllText(Report!, JsonSerializer.Serialize(new { ok = wrong.Length == 0, look = Theme.Current.ToString(), pages = seen, ms, compiled, heap = GC.GetGCMemoryInfo().TotalCommittedBytes >> 20, wrong }));
+            File.WriteAllText(Report!, JsonSerializer.Serialize(new { ok = wrong.Length == 0, look = Theme.Current.ToString(), pages = seen, ms, shown, compiled, heap = GC.GetGCMemoryInfo().TotalCommittedBytes >> 20, missed = Missed.Order().ToArray(), wrong }));
         }
         finally
         {
             Environment.Exit(Wrong.Count == 0 ? 0 : 3);
         }
+    }
+
+    /// <summary>What can be seen on a page: words, entries of lists and choices, choices made. Two builds of one version show the same.</summary>
+    private static int[] Count(DependencyObject of)
+    {
+        int[] sum = [0, 0, 0];
+        void Walk(DependencyObject at)
+        {
+            if (at is TextBlock { Text.Length: > 0, Visibility: Visibility.Visible }) sum[0]++;
+            if (at is ItemsControl list) sum[1] += list.Items.Count;
+            if (at is ComboBox { SelectedItem: not null }) sum[2]++;
+            for (var i = 0; i < VisualTreeHelper.GetChildrenCount(at); i++) Walk(VisualTreeHelper.GetChild(at, i));
+        }
+        Walk(of);
+        return sum;
     }
 
     /// <summary>Gives the empty library the test's songs and plays one without a sound.</summary>
