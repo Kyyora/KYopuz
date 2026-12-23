@@ -4,7 +4,8 @@ namespace Kopuz.KY;
 
 /// <summary>
 /// Windows' ITaskbarList3, called by hand: a native build has none of .NET's own COM support, which the app's taskbar
-/// buttons were written for. A failure throws, as it does there.
+/// buttons were written for. Every failure is a COMException, which its callers expect: without a taskbar (Explorer is
+/// starting again) Windows answers "not implemented", and .NET would make another exception of that.
 /// </summary>
 internal sealed class KyTaskbarList
 {
@@ -13,14 +14,14 @@ internal sealed class KyTaskbarList
     public KyTaskbarList()
     {
         var (type, face) = (new Guid("56FDF344-FD6D-11d0-958A-006097C9A090"), new Guid("ea1afb91-9e28-4b86-90e9-9e9f8a5eefaf"));
-        Marshal.ThrowExceptionForHR(CoCreateInstance(ref type, IntPtr.Zero, 1 /* in this process */, ref face, out _it));
+        Check(CoCreateInstance(ref type, IntPtr.Zero, 1 /* in this process */, ref face, out _it));
     }
 
-    public void HrInit() => Marshal.ThrowExceptionForHR(Slot<Plain>(3)(_it));
+    public void HrInit() => Check(Slot<Plain>(3)(_it));
 
-    public void SetProgressValue(IntPtr window, ulong completed, ulong total) => Marshal.ThrowExceptionForHR(Slot<Value>(9)(_it, window, completed, total));
+    public void SetProgressValue(IntPtr window, ulong completed, ulong total) => Check(Slot<Value>(9)(_it, window, completed, total));
 
-    public void SetProgressState(IntPtr window, int flags) => Marshal.ThrowExceptionForHR(Slot<State>(10)(_it, window, flags));
+    public void SetProgressState(IntPtr window, int flags) => Check(Slot<State>(10)(_it, window, flags));
 
     public int ThumbBarAddButtons<T>(IntPtr window, uint count, T[] buttons) where T : struct => Send(15, window, count, buttons);
 
@@ -36,6 +37,11 @@ internal sealed class KyTaskbarList
             return Slot<Buttons>(slot)(_it, window, count, block);
         }
         finally { Marshal.FreeHGlobal(block); }
+    }
+
+    private static void Check(int result)
+    {
+        if (result < 0) throw new COMException(null, result);
     }
 
     private T Slot<T>(int at) where T : Delegate => Marshal.GetDelegateForFunctionPointer<T>(Marshal.ReadIntPtr(Marshal.ReadIntPtr(_it), at * IntPtr.Size));
