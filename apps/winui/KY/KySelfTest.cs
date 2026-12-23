@@ -94,6 +94,7 @@ internal static partial class KySelfTest
                 Keep(window);
                 return Task.CompletedTask;
             });
+            Names(shown);
             await HandsAsync(window, song, shown);
             if (!window.KyBackdropWorks) Fail("the cover background does not work");
         }
@@ -139,6 +140,32 @@ internal static partial class KySelfTest
         typeof(MainWindow).GetField("_recents", BindingFlags.Instance | BindingFlags.NonPublic)?.SetValue(window, null);
         Call(window, "Recents");
         if (Dialogs.DisplayDirectories(Dialogs.SerializeDirectories("a\nb")) != $"a{Environment.NewLine}b") Fail("a list of folders is not read back");
+    }
+
+    /// <summary>
+    /// What KYopuz's lyrics (Host.cs) and our own code ask this app for by name. Kopuz may have renamed it, and a native
+    /// build may have left out what nothing else uses; either way nobody would hear about it before it is needed.
+    /// </summary>
+    private static void Names(Dictionary<string, int[]> shown)
+    {
+        string[] needed =
+        [
+            "Session Window Daemon ConfigChanged", "Daemon Connected PipeName", "MainWindow NowPlayingHost PaneHost Side Look CurrentPalette StepInterfaceSize ShowNowPlaying",
+            "Controls.SidePanel Lyrics", "Controls.NowPlayingView Lyrics SideHost", "KY.KyPlayer Lyrics SideHost", "Palette Dark Bg Raised Surface Text TextMuted",
+        ];
+        string[] liked = ["Shortcuts All", "Shortcut Id Key Default Also Run", "KeyChord Key Modifiers", "Controls.NowPlayingView OnToggleFullscreen", "KY.KyPlayer OnToggleFullscreen", "Theme Kopuz"];
+        string[] Gone(string[] of) =>
+        [
+            .. from line in of
+               let words = line.Split(' ')
+               let type = typeof(App).Assembly.GetType($"Kopuz.{words[0]}")
+               from word in words.Skip(1)
+               where type?.GetMember(word, BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic) is not { Length: > 0 }
+               select $"{words[0]}.{word}",
+        ];
+        foreach (var name in Gone(needed)) Fail($"KYopuz's lyrics need {name}, and it is gone");
+        shown["gone"] = [Gone(liked).Length];
+        foreach (var name in Gone(liked)) Missed.Add($"{name} (by name)");
     }
 
     /// <summary>With KYopuz's helper beside the app its lyrics have to come up in the lyrics place.</summary>
