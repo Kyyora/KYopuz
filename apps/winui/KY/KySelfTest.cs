@@ -33,6 +33,9 @@ internal static class KySelfTest
         _begun = true;
         var seen = new List<string>();
         var ms = new Dictionary<string, long>();
+        // What had to be compiled on the way: next to nothing in a build that comes compiled.
+        long[] Compiled() => [System.Runtime.JitInfo.GetCompiledMethodCount(), (long)System.Runtime.JitInfo.GetCompilationTime().TotalMilliseconds];
+        long[][] compiled = [Compiled(), []];
         Application.Current.UnhandledException += (_, args) => Fail($"unhandled: {args.Message}");
         try
         {
@@ -81,7 +84,8 @@ internal static class KySelfTest
         {
             string[] wrong;
             lock (Wrong) wrong = [.. Wrong.Distinct()];
-            File.WriteAllText(Report!, JsonSerializer.Serialize(new { ok = wrong.Length == 0, look = Theme.Current.ToString(), pages = seen, ms, wrong }));
+            compiled[1] = Compiled();
+            File.WriteAllText(Report!, JsonSerializer.Serialize(new { ok = wrong.Length == 0, look = Theme.Current.ToString(), pages = seen, ms, compiled, heap = GC.GetGCMemoryInfo().TotalCommittedBytes >> 20, wrong }));
         }
         finally
         {
