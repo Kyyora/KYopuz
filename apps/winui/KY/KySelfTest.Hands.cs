@@ -56,6 +56,33 @@ internal static partial class KySelfTest
         if (sum[0] > 0) shown[$"{name}, menus"] = sum;
     }
 
+    /// <summary>The full player's own buttons, each on and off again.</summary>
+    private static async Task PlayerAsync(MainWindow window, Dictionary<string, int[]> shown)
+    {
+        if (All<KyPlayer>(window.Content).FirstOrDefault() is not { Visibility: Visibility.Visible } player)
+        {
+            Fail("the full player did not open");
+            return;
+        }
+        shown["the full player"] = Count(player);
+        if (Covers(player) == 0) Fail("the full player shows no cover");
+        await MenusAsync("the full player", player, shown);
+        foreach (var button in new[] { "OnToggleVisualizer", "OnToggleAmbient", "OnToggleFullscreen" })
+        {
+            Call(player, button, player, new RoutedEventArgs());
+            await Task.Delay(400);
+            if (button == "OnToggleVisualizer") Call(player, "StepVisualizer");
+            Call(player, button, player, new RoutedEventArgs());
+            await Task.Delay(400);
+        }
+        foreach (var side in new[] { SidePane.Queue, SidePane.Lyrics })
+        {
+            player.SelectSide(side);
+            await Task.Delay(300);
+            shown[$"the full player, {side}"] = [Count(player)[1]];
+        }
+    }
+
     private static async Task HandsAsync(MainWindow window, TrackInfo? song, Dictionary<string, int[]> shown)
     {
         async Task Dialog(string name, object on, string method, params object?[] with) => await Step(name, async () =>

@@ -49,6 +49,7 @@ internal static partial class KySelfTest
             for (var wait = 0; wait < 60 && !Session.Daemon.Connected; wait++) await Task.Delay(500);
             if (!Session.Daemon.Connected) Fail("the service did not answer");
             await Task.Delay(1500);
+            await Step("the first start", () => WelcomeAsync(window, shown));
             var song = await SongAsync();
             foreach (var (name, page, parameter) in Pages(song))
                 await Step(name, async () =>
@@ -66,6 +67,10 @@ internal static partial class KySelfTest
                     else seen.Add(name);
                     if (window.KyPage is not DependencyObject open) return;
                     shown[name] = Count(open);
+                    var covers = Covers(open);
+                    if (name == "Album" && covers == 0) Fail("covers do not show");
+                    shown[$"{name}, covers"] = [covers > 0 ? 1 : 0];
+                    await EndAsync(name, open, shown);
                     await MenusAsync(name, open, shown);
                 });
             foreach (var pane in new[] { SidePane.Queue, SidePane.Lyrics, SidePane.None })
@@ -78,6 +83,7 @@ internal static partial class KySelfTest
             window.ShowNowPlaying(true);
             await Task.Delay(1500);
             await LyricsAsync(window, "Lyrics+ in the full player", ms);
+            await Step("the full player", () => PlayerAsync(window, shown));
             window.ShowNowPlaying(false);
             window.SetPane(SidePane.None);
             await Task.Delay(500);
@@ -166,6 +172,64 @@ internal static partial class KySelfTest
         foreach (var name in Gone(needed)) Fail($"KYopuz's lyrics need {name}, and it is gone");
         shown["gone"] = [Gone(liked).Length];
         foreach (var name in Gone(liked)) Missed.Add($"{name} (by name)");
+    }
+
+    /// <summary>An empty library opens with Kopuz's setup over the window, and nothing under it can be tried: through its steps and out of it.</summary>
+    private static async Task WelcomeAsync(MainWindow window, Dictionary<string, int[]> shown)
+    {
+        object? Of(string name) => typeof(MainWindow).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(window);
+        for (var wait = 0; wait < 80 && Of("_firstRunChecked") is false; wait++) await Task.Delay(250);
+        if (Of("_firstRun") is FirstRun first)
+        {
+            for (var step = 0; step < 7; step++)
+            {
+                Call(first, "Go", step, false);
+                await Task.Delay(150);
+                shown[$"the first start, {step + 1}"] = Count(first);
+            }
+            if (Call(first, "FinishAsync") is Task end) await end.WaitAsync(TimeSpan.FromSeconds(10));
+            if (window.IsFirstRunOpen) Fail("the first start does not end");
+        }
+        // Without it Kopuz asks about its logs instead, once.
+        typeof(MainWindow).GetField("_logConsentChecked", BindingFlags.Instance | BindingFlags.NonPublic)?.SetValue(window, true);
+        await Task.Delay(700);
+        foreach (var dialog in Popups(window).OfType<ContentDialog>()) dialog.Hide();
+        await Task.Delay(300);
+    }
+
+    /// <summary>A long list is read page by page as it is scrolled: all of it has to come.</summary>
+    private static async Task EndAsync(string name, DependencyObject page, Dictionary<string, int[]> shown)
+    {
+        foreach (var list in All<ListViewBase>(page).Where(list => list.ItemsSource is Microsoft.UI.Xaml.Data.ISupportIncrementalLoading { HasMoreItems: true }).ToArray())
+        {
+            var more = (Microsoft.UI.Xaml.Data.ISupportIncrementalLoading)list.ItemsSource;
+            for (var round = 0; round < 12 && more.HasMoreItems; round++)
+            {
+                var was = list.Items.Count;
+                list.ScrollIntoView(list.Items[^1]);
+                for (var wait = 0; wait < 60 && more.HasMoreItems && list.Items.Count == was; wait++) await Task.Delay(50);
+                if (more.HasMoreItems && list.Items.Count == was)
+                {
+                    Fail($"{name}: the list stops at {was}");
+                    break;
+                }
+            }
+            shown[$"{name}, to the end"] = [list.Items.Count];
+        }
+    }
+
+    /// <summary>How many covers have arrived on a page.</summary>
+    private static int Covers(DependencyObject of)
+    {
+        static bool Here(ImageSource? source) => source is Microsoft.UI.Xaml.Media.Imaging.BitmapSource { PixelWidth: > 0 };
+        return All<FrameworkElement>(of).Count(at => at switch
+        {
+            Image image => Here(image.Source),
+            Border { Background: ImageBrush brush } => Here(brush.ImageSource),
+            Panel { Background: ImageBrush brush } => Here(brush.ImageSource),
+            Microsoft.UI.Xaml.Shapes.Shape { Fill: ImageBrush brush } => Here(brush.ImageSource),
+            _ => false,
+        });
     }
 
     /// <summary>With KYopuz's helper beside the app its lyrics have to come up in the lyrics place.</summary>
