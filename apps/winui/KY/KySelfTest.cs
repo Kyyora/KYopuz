@@ -200,9 +200,10 @@ internal static partial class KySelfTest
     /// <summary>A long list is read page by page as it is scrolled: all of it has to come.</summary>
     private static async Task EndAsync(string name, DependencyObject page, Dictionary<string, int[]> shown)
     {
-        foreach (var list in All<ListViewBase>(page).Where(list => list.ItemsSource is Microsoft.UI.Xaml.Data.ISupportIncrementalLoading { HasMoreItems: true }).ToArray())
+        List<int> all = [];
+        foreach (var list in All<ListViewBase>(page).ToArray())
         {
-            var more = (Microsoft.UI.Xaml.Data.ISupportIncrementalLoading)list.ItemsSource;
+            if (list.ItemsSource is not Microsoft.UI.Xaml.Data.ISupportIncrementalLoading more) continue;
             for (var round = 0; round < 12 && more.HasMoreItems; round++)
             {
                 var was = list.Items.Count;
@@ -214,8 +215,9 @@ internal static partial class KySelfTest
                     break;
                 }
             }
-            shown[$"{name}, to the end"] = [list.Items.Count];
+            all.Add(list.Items.Count);
         }
+        if (all.Count > 0) shown[$"{name}, to the end"] = [.. all];
     }
 
     /// <summary>How many covers have arrived on a page.</summary>
@@ -256,7 +258,8 @@ internal static partial class KySelfTest
         void Walk(DependencyObject at)
         {
             if (at is TextBlock { Text.Length: > 0, Visibility: Visibility.Visible }) sum[0]++;
-            if (at is ItemsControl list) sum[1] += list.Items.Count;
+            // A list that is read page by page is counted at its end (EndAsync): how far it is by now is chance.
+            if (at is ItemsControl { ItemsSource: not Microsoft.UI.Xaml.Data.ISupportIncrementalLoading } list) sum[1] += list.Items.Count;
             if (at is ComboBox { SelectedItem: not null }) sum[2]++;
             for (var i = 0; i < VisualTreeHelper.GetChildrenCount(at); i++) Walk(VisualTreeHelper.GetChild(at, i));
         }
