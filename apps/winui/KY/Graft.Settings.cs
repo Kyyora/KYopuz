@@ -101,62 +101,93 @@ internal static partial class Graft
     /// <summary>After the app has filled the settings or looked for a word in them.</summary>
     public static void Sections(StackPanel body)
     {
-        // The app has just said anew what shows.
-        Waiting.Remove(body);
-        Do("settings sections", () => Shape(body));
-        Stage(body);
+        // The app has just said anew what shows; what still waited for its turn is only made ready.
+        if (Waiting.TryGetValue(body, out var before))
+        {
+            Waiting.Remove(body);
+            foreach (var child in before) Ready(child);
+        }
+        Do("settings heads", () => Heads(body));
+        var later = Below(body);
+        Do("settings sections", () =>
+        {
+            foreach (var card in body.Children.OfType<Border>())
+                if (!later.Contains(card)) Ready(card);
+            Lay(body);
+        });
+        // A folded section's rows are hidden by now, and stay so.
+        foreach (var child in later.Where(child => child.Visibility != Visibility.Visible)) Ready(child);
+        later = new Queue<UIElement>(later.Where(child => child.Visibility == Visibility.Visible));
+        if (later.Count == 0) return;
+        foreach (var child in later) child.Visibility = Visibility.Collapsed;
+        Waiting.AddOrUpdate(body, later);
+        More(body, later);
     }
 
     // ---- What is on the screen first ----
 
+    /// <summary>The rows that are not up yet, in their order.</summary>
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<StackPanel, Queue<UIElement>> Waiting = new();
 
     /// <summary>
-    /// Most of the time a page of settings takes goes into laying out what is below the window's edge. That waits until
-    /// the rest is up, and then comes a few rows at a time.
+    /// What begins below the window's edge. Laying that out takes most of the time a page of settings needs, so it
+    /// waits until the rest is up.
     /// </summary>
-    private static void Stage(StackPanel body)
+    private static Queue<UIElement> Below(StackPanel body)
     {
-        for (DependencyObject? at = body; at is not null; at = VisualTreeHelper.GetParent(at))
-            if (at is ScrollViewer { VerticalOffset: > 0 }) return;   // read further down already: it must not jump
-        var room = body.XamlRoot?.Size.Height ?? 0;
-        if (room <= 0) return;
         var later = new Queue<UIElement>();
+        ScrollViewer? view = null;
+        for (DependencyObject? at = body; at is not null && view is null; at = VisualTreeHelper.GetParent(at)) view = at as ScrollViewer;
+        // Read further down already, it must not jump.
+        if (view is not { ActualHeight: > 0, VerticalOffset: 0 }) return later;
+        // The title, the search and the tabs stand over the rows.
+        var room = view.ActualHeight - (KyLook.On ? 190 : 110);
         foreach (var child in body.Children)
         {
             // What is up already, as while a word is looked for, stays up.
             if (child.Visibility != Visibility.Visible || child is not FrameworkElement { IsLoaded: false }) continue;
-            if (room > 0)
-            {
-                room -= child switch { Border { Tag: SectionHead } => 40, Border { Child: Grid } => 60, TextBlock => 0, _ => 240 };
-                continue;
-            }
-            child.Visibility = Visibility.Collapsed;
-            later.Enqueue(child);
+            if (room <= 0) later.Enqueue(child);
+            else room -= child switch { Border { Tag: SectionHead } => 40, Border { Child: Grid } => 60, TextBlock => KyLook.On ? 0 : 40, _ => 240 };
         }
-        if (later.Count == 0) return;
-        Waiting.AddOrUpdate(body, later);
-        More();
-
-        void More() => body.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
-        {
-            if (!Waiting.TryGetValue(body, out var mine) || !ReferenceEquals(mine, later)) return;
-            for (var row = 0; row < 4 && later.TryDequeue(out var next); row++) next.Visibility = Visibility.Visible;
-            if (body.IsLoaded) body.UpdateLayout();
-            if (later.Count > 0) More();
-            else Waiting.Remove(body);
-        });
+        return later;
     }
+
+    /// <summary>The next rows, as many as fit between two pictures of the screen, until all are up.</summary>
+    private static void More(StackPanel body, Queue<UIElement> later) => body.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+    {
+        if (!Waiting.TryGetValue(body, out var mine) || !ReferenceEquals(mine, later)) return;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (clock.ElapsedMilliseconds < 8 && later.TryDequeue(out var next))
+        {
+            Ready(next);
+            next.Visibility = Visibility.Visible;
+            if (body.IsLoaded) body.UpdateLayout();
+        }
+        if (later.Count > 0) More(body, later);
+        else Waiting.Remove(body);
+    });
 
     /// <summary>Everything at once, before something counts on it.</summary>
     private static void Rest(StackPanel body)
     {
         if (!Waiting.TryGetValue(body, out var later)) return;
         Waiting.Remove(body);
-        foreach (var child in later) child.Visibility = Visibility.Visible;
+        foreach (var child in later)
+        {
+            Ready(child);
+            child.Visibility = Visibility.Visible;
+        }
     }
 
-    private static void Shape(StackPanel body)
+    /// <summary>The rows in our own shape already; the app makes new ones each time.</summary>
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Border, object> Shaped = new();
+
+    private static void Ready(UIElement child)
+    {
+        if (child is Border { Tag: string } card && Shaped.TryAdd(card, card)) Do("settings row", () => Card(card));
+    }
+
+    private static void Heads(StackPanel body)
     {
         for (var at = 0; at < body.Children.Count; at++)
         {
@@ -188,16 +219,12 @@ internal static partial class Graft
             frame.Child = press;
             body.Children.Insert(++at, frame);
         }
-        foreach (var card in body.Children.OfType<Border>())
-            if (card is { Tag: string, CornerRadius.TopLeft: 4 }) Card(card);
-        Lay(body);
     }
 
     /// <summary>One setting: words left, control right, no picture.</summary>
     private static void Card(Border card)
     {
         card.Padding = new Thickness(20, 10, 20, 10);
-        card.CornerRadius = new CornerRadius(0);
         card.BackgroundSizing = BackgroundSizing.OuterBorderEdge;
         if (card.Child is not Grid grid) return;
         if (grid.ColumnDefinitions.Count == 3 && grid.Children.OfType<FontIcon>().FirstOrDefault() is { } picture && grid.Children.OfType<StackPanel>().FirstOrDefault() is { } words)
