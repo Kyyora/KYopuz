@@ -125,7 +125,7 @@ public sealed partial class KyPlayer : UserControl
             RequestedTheme = ElementTheme.Light;
             RequestedTheme = ElementTheme.Dark;
         });
-        Volume.Fill = global::Kopuz.Theme.Brush("KyStrong", dark: true);
+        if (!Looks.Now.Thick) Volume.Fill = global::Kopuz.Theme.Brush("KyStrong", dark: true);
         Volume.GlyphBrush = global::Kopuz.Theme.Brush("TextFillColorSecondaryBrush", dark: true);
         PlayerTransport.Tint();
         var ground = KyLook.On && global::Kopuz.Theme.Brush("KyGround", dark: true) is SolidColorBrush { Color: var own } ? own : Microsoft.UI.Colors.Black;

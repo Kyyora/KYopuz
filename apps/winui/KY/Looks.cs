@@ -131,7 +131,7 @@ internal static class Looks
             Side = new()
             {
                 Width = 200, Shut = 56, ShutBelow = 130, OpenAbove = 160, Most = 400, Height = 32, Gap = 0, Glyph = 14, Box = 20, Edge = 4, Lead = 10, After = 12,
-                Bar = false, Groups = true, LitFill = "KyChosen", LitInk = "AccentTextFillColorPrimaryBrush", Ink = "KyCaption", Plain = "KyRaised",
+                Bar = false, Groups = true, LitFill = "KyChosen", LitInk = "AccentTextFillColorPrimaryBrush", Ink = "KyCaption",
             },
             Title = 24, HomeTitle = 0, Hero = 36, DetailCover = 176, Eyebrows = true, Row = 44, RowCover = 32, Bar = LookBar.Line, BarHeight = 64, ToolGlyph = 12, Pills = true,
         },

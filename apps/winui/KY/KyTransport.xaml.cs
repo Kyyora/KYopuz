@@ -172,14 +172,25 @@ public sealed partial class KyTransport : UserControl
         Tint();
     }
 
+    private bool _named;
+
     /// <summary>The bar keeps the theme's colours; the full player is always dark, and its line is white in the Windows look.</summary>
     internal void Tint()
     {
         Brush Named(string key) => _size == TransportSize.Bar || global::Kopuz.Theme.HighContrast ? global::Kopuz.Theme.Brush(key) : global::Kopuz.Theme.Brush(key, dark: true);
         ShuffleButton.Foreground = RepeatButton.Foreground = Elapsed.Foreground = Duration.Foreground = Named("TextFillColorSecondaryBrush");
         PreviousButton.Foreground = NextButton.Foreground = Named((_size == TransportSize.Hero || Looks.Now.InkLine) && KyLook.On ? "TextFillColorSecondaryBrush" : "TextFillColorPrimaryBrush");
-        SeekBar.Foreground = Named((_size == TransportSize.Bar || KyLook.On) && !Looks.Now.InkLine ? "AccentFillColorDefaultBrush" : "KyStrong");
+        if (Looks.Now.Thick && _size == TransportSize.Hero) SeekBar.ClearValue(ForegroundProperty);
+        else SeekBar.Foreground = Named((_size == TransportSize.Bar || KyLook.On) && !Looks.Now.InkLine ? "AccentFillColorDefaultBrush" : "KyStrong");
         if (!Looks.Now.Thick) return;
+        if (_size == TransportSize.Hero)
+        {
+            // By name, so that they are the night's own colours there under a light palette too.
+            if (_named) return;
+            _named = true;
+            Graft.Paint(ToggleButton, (Control.BackgroundProperty, "Background", "AccentFillColorDefaultBrush"), (Control.ForegroundProperty, "Foreground", "TextOnAccentFillColorPrimaryBrush"));
+            return;
+        }
         ToggleButton.Background = Named("AccentFillColorDefaultBrush");
         ToggleButton.Foreground = Named("TextOnAccentFillColorPrimaryBrush");
     }

@@ -252,7 +252,7 @@ public sealed partial class MainWindow
             foreach (var library in new[] { false, true })
             {
                 parts.Children.Add(SideHeading(library ? "Library" : "Discover"));
-                foreach (var entry in entries.Where(entry => entry.Library == library && !entry.Last)) parts.Children.Add(SideButton(entry));
+                foreach (var entry in entries.Where(entry => entry.Library == library && !entry.Last).OrderBy(entry => !File.Exists(SideFile("ky-side-order")) && entry.Tag == "Playlists")) parts.Children.Add(SideButton(entry));
             }
             parts.Children.Add(SideLine());
             foreach (var entry in entries.Where(entry => entry.Last)) parts.Children.Add(SideButton(entry));
