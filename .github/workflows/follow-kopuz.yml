@@ -1,0 +1,112 @@
+# The robot that brings every new Kopuz: merges it, builds it, lets it test itself in every look, and only when all of that
+# works puts it on main and publishes it. When it does not fit, an issue says why, and the music engine alone is tried.
+name: Follow Kopuz
+on:
+  schedule:
+    - cron: '17 */3 * * *'
+  workflow_dispatch:
+    inputs:
+      force: { type: boolean, default: false, description: 'Try even when it did not fit before, or nothing is new' }
+permissions:
+  contents: read
+concurrency:
+  group: follow-kopuz
+  cancel-in-progress: false
+defaults:
+  run:
+    shell: pwsh
+jobs:
+  merge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions: { contents: read, issues: read }
+    outputs:
+      go: ${{ steps.look.outputs.go }}
+      tag: ${{ steps.look.outputs.tag }}
+      since: ${{ steps.look.outputs.since }}
+      sha: ${{ steps.look.outputs.sha }}
+      merged: ${{ steps.merge.outputs.merged }}
+    env: { GH_TOKEN: '${{ github.token }}' }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { ref: main, fetch-depth: 0, filter: 'blob:none', persist-credentials: false }
+      - id: look
+        run: ./kyopuz/build/newest.ps1 -Force '${{ inputs.force }}' | Tee-Object -Append $env:GITHUB_OUTPUT
+      - id: merge
+        if: steps.look.outputs.go == 'true'
+        run: |
+          git config user.name 'KYopuz robot'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git switch -q -c next
+          ./kyopuz/build/merge.ps1 -Tag '${{ steps.look.outputs.tag }}' -Clash clash.txt
+          $ok = $LASTEXITCODE -eq 0
+          "merged=$($ok.ToString().ToLower())" >> $env:GITHUB_OUTPUT
+          if ($ok) { git bundle create merge.bundle '^${{ steps.look.outputs.sha }}' next; exit $LASTEXITCODE }
+          exit 0
+      - if: steps.look.outputs.go == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with: { name: merge, path: "merge.bundle\nclash.txt", retention-days: 14 }
+  build:
+    needs: merge
+    if: needs.merge.outputs.merged == 'true'
+    uses: ./.github/workflows/build.yml
+    with:
+      bundle: merge
+      since: ${{ needs.merge.outputs.since }}
+  engine:
+    name: the music engine alone
+    needs: [merge, build]
+    if: always() && !cancelled() && needs.merge.outputs.go == 'true' && needs.build.outputs.ok != 'true'
+    uses: ./.github/workflows/build.yml
+    with:
+      name: engine
+      kopuz: ${{ needs.merge.outputs.tag }}
+      since: ${{ needs.merge.outputs.since }}
+  publish:
+    needs: [merge, build, engine]
+    if: always() && !cancelled() && (needs.build.outputs.ok == 'true' || needs.engine.outputs.ok == 'true')
+    runs-on: windows-latest
+    timeout-minutes: 15
+    permissions: { contents: write, id-token: write, attestations: write }
+    env: { GH_TOKEN: '${{ github.token }}' }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: main
+          fetch-depth: 0
+          filter: 'blob:none'
+          ssh-key: ${{ secrets.ROBOT_KEY }}   # may only push here; GitHub's own token can't push Kopuz's workflow history
+      - if: needs.build.outputs.ok == 'true'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with: { name: merge, path: bundle }
+      - if: needs.build.outputs.ok == 'true'
+        name: put the merge on main
+        run: |
+          ./kyopuz/build/unbundle.ps1
+          git push origin next:main   # refused when main moved on meanwhile; the next round takes that along
+          exit $LASTEXITCODE
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with: { name: "${{ needs.build.outputs.ok == 'true' && 'pack' || 'engine' }}", path: out }
+      - uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
+        with: { subject-path: 'out/KYopuz-*' }
+      - run: ./kyopuz/build/publish.ps1 -Dir out -Commit (git rev-parse HEAD)
+  report:
+    needs: [merge, build, engine, publish]
+    if: always() && !cancelled() && needs.merge.outputs.go == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: { contents: read, issues: write, actions: read }
+    env: { GH_TOKEN: '${{ github.token }}' }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { persist-credentials: false }
+      - if: needs.build.outputs.ok == 'true'
+        run: ./kyopuz/build/report.ps1 -Fits -Tag '${{ needs.merge.outputs.tag }}'
+      - if: needs.build.outputs.ok != 'true'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with: { pattern: '{merge,log-pack}', path: said, merge-multiple: true }
+      - if: needs.build.outputs.ok != 'true'
+        run: |
+          $why = @('said/clash.txt', 'said/failed.txt') | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $why) { '::warning::The build itself broke down, not the fit. It is tried again next time.'; exit 0 }
+          ./kyopuz/build/report.ps1 -Tag '${{ needs.merge.outputs.tag }}' -Why $why -Sha '${{ needs.merge.outputs.sha }}' -Run "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID" -EngineOut:('${{ needs.engine.outputs.ok }}' -eq 'true')

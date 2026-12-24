@@ -1,0 +1,1052 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KYopuz Lyrics</title>
+<!-- Font Awesome Free 6.5.1 (solid), which every icon here is from: src/lyrics.rs puts its sheet and font in this
+     place, because the page has no address of its own to load a second file from. -->
+<!-- @fa-css -->
+<style>
+  /* The lyrics window's stand-in for Kopuz: the whole window is Kopuz's Lyrics+
+     place. Dark and full-bleed, with no Kopuz chrome of its own.
+     `ky-inside.css` overwrites the `--ky-*` properties (and the four Kopuz
+     Legacy variables Lyrics+ reads) with the palette, font and scale from the
+     user's Kopuz settings; until it does, these are the values the page has
+     always had. */
+  :root {
+    color-scheme: dark;
+    --ky-bg: #0b0b0f;
+    --ky-text: #e6e6ea;
+    --ky-text-muted: #94a3b8;
+    --ky-font: "Segoe UI";
+    --ky-scale: 1;
+    /* Kopuz's own sheet timing: 300 ms in, 150 ms out, both scaled by its
+       "reduce animations" setting (`ky-inside.css` overwrites them). */
+    --ky-fade-in: 300ms;
+    --ky-fade-out: 150ms;
+  }
+  /* Kopuz's interface scale, as CSS `zoom` on the page root. Lyrics+ sizes its
+     text in px/em (no rem), so a root font-size leaves it untouched; `zoom`
+     scales the whole view, glyphs, layout and hit-testing together.
+     `#app-root` is sized in % rather than vw/vh because zoom multiplies
+     viewport units (100vh at 1.5 draws 1.5 windows tall), while a percentage
+     resolves against the html box, itself the viewport divided by the zoom:
+     the two cancel and the page fills the window exactly at every scale. */
+  html { zoom: var(--ky-scale, 1); }
+  html, body {
+    margin: 0;
+    height: 100%;
+    background: var(--ky-bg, #0b0b0f);
+    color: var(--ky-text, #e6e6ea);
+    font-family: var(--ky-font, "Segoe UI"), "Segoe UI", system-ui, sans-serif;
+    overflow: hidden;
+  }
+  /* A size container, so the panel's own fractions are `cqw`/`cqh`: unlike
+     `vw`/`vh` those are not multiplied by the zoom, so every size below is the
+     same fraction of the real window at any interface scale. */
+  body { container-type: size; }
+  #app-root {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    background: transparent;
+    /* The open/close fade, as Kopuz's now-playing sheet runs it: opacity only,
+       ease-out cubic. The page is transparent until `ky.in` asks for it, so the
+       window is shown on its own background colour and nothing white (or the
+       Kopuz underneath) is ever composited. */
+    opacity: 0;
+    transition: opacity var(--ky-fade-out, 150ms) cubic-bezier(.33, 1, .68, 1);
+  }
+  html.ky-in #app-root {
+    opacity: 1;
+    transition-duration: var(--ky-fade-in, 300ms);
+  }
+  /* A restore (`ky.in(0)`): the owner is back, so the page is opaque in its
+     first frame; no fade runs at all. */
+  html.ky-snap #app-root { transition: none; }
+  /* On its way out: transparent at once, and no click lands in it while the
+     window itself lingers for the fade. */
+  html.ky-out { pointer-events: none; }
+  html.ky-out #app-root { opacity: 0; }
+  #main-scroll-area { flex: 1 1 auto; min-height: 0; overflow: hidden; }
+  /* The right-panel place Lyrics+ re-homes into. `lp-host` (added by the plugin)
+     positions `.lp-root` absolutely inside this, so it must be positioned too. */
+  #rightbar-root {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  #rightbar-lyrics-content {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  /* ---- Kopuz's window wallpaper ------------------------------------------ */
+  /* The same picture, at the same blur, that Kopuz draws behind its window, so
+     the panel and its player bar are one surface. `--ky-wp-top` and
+     `--ky-wp-bottom` are what the panel covers but Kopuz's picture lies behind
+     (its player bar); the canvas is as tall as the panel plus that. */
+  #ky-backdrop {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    overflow: hidden;
+    pointer-events: none;
+    background: var(--ky-bg, #0b0b0f);
+  }
+  #ky-backdrop canvas {
+    position: absolute;
+    left: 0;
+    top: calc(var(--ky-wp-top, 0px) * -1);
+    width: 100%;
+    height: calc(100% + var(--ky-wp-top, 0px) + var(--ky-wp-bottom, 0px));
+    opacity: 0;
+    transition: opacity .4s linear;
+    pointer-events: none;
+  }
+  /* Kopuz's scrim over the picture: the theme's own background at
+     `cover_art_darkening`, and nothing else. */
+  #ky-scrim {
+    position: absolute;
+    inset: 0;
+    background: var(--ky-bg, #0b0b0f);
+    opacity: var(--ky-scrim, 0);
+  }
+
+  /* ---- Cover and title, left --------------------------------------------- */
+  #ky-stage {
+    position: absolute;
+    left: 9%;
+    top: 0;
+    bottom: 0;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    width: min(27cqw, 55cqh);
+    pointer-events: none;
+  }
+  #ky-cover {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 1;
+    overflow: hidden;
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--ky-text, #fff) 8%, transparent);
+    box-shadow: 0 18px 50px rgba(0, 0, 0, .45);
+  }
+  #ky-cover img { display: none; width: 100%; height: 100%; object-fit: cover; }
+  #ky-stage[data-cover="1"] #ky-cover img { display: block; }
+  #ky-cover i {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: min(9cqw, 22cqh);
+    color: var(--ky-text-muted, #94a3b8);
+    opacity: .7;
+  }
+  #ky-stage[data-cover="1"] #ky-cover i { display: none; }
+  #ky-title {
+    margin-top: min(24px, 3.2cqw);
+    font-size: clamp(18px, 1.9cqw, 40px);
+    font-weight: 700;
+    line-height: 1.24;
+    color: var(--ky-text, #e6e6ea);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+  }
+  #ky-artist {
+    margin-top: .4em;
+    font-size: clamp(13px, 1.4cqw, 28px);
+    line-height: 1.3;
+    opacity: .7;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  #ky-title:empty, #ky-artist:empty { display: none; }
+  /* Title and artist open Kopuz's album and artist pages. Lyrics+ lies over the
+     stage, so they take no presses themselves: the page finds them under the
+     pointer (`kyLinkAt`). They are as wide as their words, so the space beside a
+     short title is not a link, and they underline on hover like Kopuz's bar. */
+  #ky-title, #ky-artist { width: fit-content; max-width: 100%; }
+  #ky-title[data-page], #ky-artist[data-page] { pointer-events: auto; }
+  #ky-title.ky-hot, #ky-artist.ky-hot { text-decoration: underline; text-underline-offset: .14em; }
+  html.ky-hot, html.ky-hot * { cursor: pointer !important; }
+
+  /* ---- Lyrics, right ------------------------------------------------------ */
+  /* The plugin's own view keeps this window's anchors and nothing else: the
+     cover sits on the left, the lines run from 43% to 7% short of the right
+     edge (the rail is 40 px wide there). `!important` is only used where the
+     plugin's sheet reaches for it. */
+  .lp-switch { display: none !important; }
+
+  .lp-host [data-lp-place="rightbar"] .lp-lines,
+  .lp-host [data-lp-place="rightbar"] .lp-plain {
+    left: 43%;
+    right: 7%;
+    padding-left: calc((1 - var(--lp-wk, 1)) * 100% * var(--lp-lead, 0));
+    padding-right: calc((1 - var(--lp-wk, 1)) * 100% * var(--lp-lead-x, 1));
+    font-size: calc(clamp(22px, 2.2cqw, 52px) * var(--lp-fs, 1));
+  }
+  .lp-host .lp-root[data-lp-place] { --lp-here: left; }
+  .lp-host [data-lp-place="rightbar"] .lp-plain { padding-top: 40px; padding-bottom: 40px; }
+  /* The editing list keeps the panel's own width scale, not the plugin's vw. */
+  .lp-host [data-lp-place="rightbar"] .lp-ed-list {
+    padding-left: calc((100 - var(--lp-w, 82)) * .5cqw);
+    padding-right: calc((100 - var(--lp-w, 82)) * .5cqw);
+  }
+
+  /* The rail: smaller, and without its fullscreen button — this window has no
+     Kopuz fullscreen view for it to open, so it could only report a missing
+     element. The popovers must still fit on
+     screen, hence `cqw`/`cqh` rather than the plugin's `vw`/`vh`. */
+  .lp-host .lp-rail { right: 12px; gap: 1px; padding: 5px; border-radius: 12px; }
+  .lp-host .lp-rb { width: 40px; padding: 5px 2px; }
+  .lp-host .lp-rbic i { font-size: 15px; }
+  .lp-host .lp-rdiv { width: 20px; margin: 2px 0; }
+  .lp-host .lp-rail > .lp-rb:has(.fa-expand, .fa-compress) { display: none !important; }
+  .lp-host .lp-pop {
+    width: 300px;
+    max-width: calc(100cqw - 110px);
+    max-height: min(560px, 78cqh);
+  }
+  /* The settings window is 68vw x 78vh in the plugin: with the interface zoom
+     that is wider and taller than the window. A share of the panel instead. */
+  .lp-set .lp-set-win {
+    width: min(1200px, 86cqw);
+    min-width: 0;
+    height: min(900px, 86cqh);
+    max-height: 92cqh;
+  }
+
+  /* The sources line: sized with the panel rather than fixed at 11 px, in the
+     panel's bottom-left corner (the owner's choice, 2026-11-29), right under the
+     source list that opens there, and no wider than the stage column. */
+  .lp-host .lp-src {
+    left: 24px;
+    max-width: calc(43% - 48px);
+    font-size: clamp(11px, .7cqw, 16px);
+  }
+  /* A panel too narrow for two columns hides the stage: there the line belongs
+     at the panel's own edge. */
+  html.ky-compact .lp-host .lp-src {
+    left: 16px;
+    max-width: calc(100% - 120px);
+  }
+
+  /* A panel too small for two columns: the lyrics take it all, centred. */
+  html.ky-compact #ky-stage { display: none; }
+  html.ky-compact .lp-host [data-lp-place="rightbar"] .lp-lines,
+  html.ky-compact .lp-host [data-lp-place="rightbar"] .lp-plain {
+    left: 0;
+    right: 0;
+    padding-left: calc(4% + (1 - var(--lp-wk, 1)) * 92% * var(--lp-lead, .5));
+    padding-right: calc(4% + (1 - var(--lp-wk, 1)) * 92% * var(--lp-lead-x, .5));
+  }
+  html.ky-compact .lp-host .lp-root[data-lp-place] { --lp-here: center; }
+
+  /* ---- The arrow-down button, top left ----------------------------------- */
+  /* Kopuz's own sheet closes with this button (`now_playing/src/sheet.rs:318-331`,
+     1.1.1): 40 px round, a 22 px chevron, 24 px in from the top-left corner, a
+     black 40 % scrim (60 % hovered), a 10 % ring and the glyph at 90 %. Kopuz
+     draws it in px, which its interface size leaves alone; the page is zoomed by
+     that size, so every length here is divided back by it. */
+  #ky-close {
+    --ky-u: calc(1px / var(--ky-scale, 1));
+    position: absolute;
+    top: calc(24 * var(--ky-u));
+    left: calc(24 * var(--ky-u));
+    /* Over Lyrics+'s stage (its root is z 60), under its menus (70, 80). */
+    z-index: 65;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    width: calc(40 * var(--ky-u));
+    height: calc(40 * var(--ky-u));
+    margin: 0;
+    padding: 0;
+    border-radius: 9999px;
+    border: var(--ky-u) solid color-mix(in srgb, var(--ky-text, #fff) 10%, transparent);
+    background: rgba(0, 0, 0, .4);
+    color: color-mix(in srgb, var(--ky-text, #fff) 90%, transparent);
+    font-size: calc(22 * var(--ky-u));
+    line-height: 1;
+    cursor: default;
+    outline: none;
+  }
+  #ky-close:hover { background: rgba(0, 0, 0, .6); }
+  /* Lyrics+'s status pill sits at the top left too: in this panel it goes just right
+     of the button, centred on it. */
+  #rightbar-root .lp-pill {
+    left: calc(76px / var(--ky-scale, 1));
+    top: calc(44px / var(--ky-scale, 1));
+    transform: translateY(-50%);
+  }
+  #ky-close:focus-visible { box-shadow: 0 0 0 calc(2 * var(--ky-u)) color-mix(in srgb, var(--ky-text, #fff) 60%, transparent); }
+
+  /* ---- The KYopuz version card in the settings ---------------------------- */
+  /* Built from the settings window's own classes, so it follows the theme and
+     both Kopuz looks; only the widths that the window's grid needs are fixed. */
+  .ky-v .lp-set-sel { max-width: 220px; }
+  .ky-v .lp-set-btns { align-items: center; }
+  .ky-v .lp-set-btns > .lp-set-muted { flex: 1 1 auto; min-width: 0; }
+  .ky-v [data-ky-msg][hidden] { display: none; }
+  .ky-v + .lp-set-card > .lp-set-rows:first-child, .ky-br + .lp-set-card > .lp-set-rows:first-child { margin-top: 20px; }
+
+  /* ---- The Phone bridge card in the settings ------------------------------ */
+  /* Same window classes as the version card, so both Kopuz looks and both
+     palettes come from the theme; only a long reason is allowed to wrap. */
+  .ky-br .lp-set-kv { gap: 16px; }
+  .ky-br .lp-set-kv > span:first-child { flex: 0 0 auto; }
+  .ky-br [data-ky-br-state] { min-width: 0; text-align: right; overflow-wrap: anywhere; }
+  .ky-br [data-ky-msg][hidden], .ky-br [data-ky-br-on][hidden] { display: none; }
+  .ky-br .lp-set-sw input:disabled + .lp-set-swtr { opacity: .5; }
+</style>
+</head>
+<body>
+  <!-- Lyrics+ re-homes its view into whichever Kopuz lyrics wrapper exists; this
+       page provides the same anchors Kopuz does, and nothing else. `hostFor()`
+       takes `#rightbar-lyrics-content`'s parent as the host, so the view mounts
+       as soon as the plugin loads (no tab to open first). -->
+  <div id="app-root" data-ui-style="normal">
+    <div id="ky-backdrop" aria-hidden="true">
+      <canvas id="ky-bd-a" width="0" height="0"></canvas>
+      <canvas id="ky-bd-b" width="0" height="0"></canvas>
+      <div id="ky-scrim"></div>
+    </div>
+    <div id="ky-stage" data-cover="0" aria-hidden="true">
+      <div id="ky-cover"><img id="ky-cover-img" alt=""><i class="fa-solid fa-music"></i></div>
+      <div id="ky-title"></div>
+      <div id="ky-artist"></div>
+    </div>
+    <div id="main-scroll-area" class="app-content"></div>
+    <button id="ky-close" type="button" title="Close" aria-label="Close"><i class="fa-solid fa-chevron-down"></i></button>
+    <div id="rightbar-root">
+      <div id="rightbar-lyrics-content" class="relative flex flex-col flex-1 min-h-0"></div>
+    </div>
+  </div>
+<script>
+/* Kopuz's window wallpaper, reproduced for the panel: the same picture, blurred
+   by the same amount, drawn ONCE into a small canvas and stretched. Rust calls
+   `ky.look` (the background settings, the player bar the panel covers),
+   `ky.track`, `ky.cover` and `ky.picture`. Nothing here polls and no frame loop
+   runs while nothing changes: a draw happens on a new picture or a new size,
+   then the page is still. */
+(function () {
+  'use strict';
+
+  var root = document.documentElement;
+  var stage = document.getElementById('ky-stage');
+  var coverImg = document.getElementById('ky-cover-img');
+  var titleEl = document.getElementById('ky-title');
+  var artistEl = document.getElementById('ky-artist');
+  var layers = [document.getElementById('ky-bd-a'), document.getElementById('ky-bd-b')];
+
+  /* Kopuz overscans the picture about its centre by `1 + blur * 0.004`
+     (primitives/src/backdrop.rs:25); the blur scales with it, so the sigma on
+     screen is `blur` times that. */
+  var GROW = 0.004;
+  var FADE = 400;       // the crossfade, opacity only
+  var LONG = 640;       // the bitmap the blur is computed into, long side px
+  var LONG_MAX = 1600;  // and its limit, for a light blur or none
+  var RESIZE = 200;     // a size change is redrawn this long after the last
+
+  var look = { mode: 'plain', blur: 0 };
+  var over = { top: 0, bottom: 0 };
+  var cover = null, picture = null;
+  var coverUrl = '', pictureUrl = '';
+  var front = 0, drawn = '', fadeTimer = 0, resizeTimer = 0;
+
+  function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+
+  /* Kopuz's interface scale, as the theme puts it on the root. */
+  function zoom() {
+    var v = parseFloat(getComputedStyle(root).getPropertyValue('--ky-scale'));
+    return v > 0.1 && v < 4 ? v : 1;
+  }
+
+  /* One CSS px inside this page is `devicePixelRatio * zoom` screen px, and
+     every length Rust sends (the player bar) is in screen px. */
+  function screen() { return (window.devicePixelRatio || 1) * zoom(); }
+  function cssPx(screenPx) { return screenPx / screen(); }
+
+  /* The box Kopuz's picture fills: the panel, plus the player bar the panel
+     covers. In CSS px of the (zoomed) page. */
+  function box() {
+    var w = root.clientWidth || window.innerWidth;
+    var h = root.clientHeight || window.innerHeight;
+    return { w: w, h: h + cssPx(over.top + over.bottom) };
+  }
+
+  /* The panel in real (logical) px, before the interface scale: CSS px are
+     logical px here, and `zoom` does not change the window's own size. */
+  function compact() {
+    return window.innerWidth < 900 || window.innerHeight < 420;
+  }
+
+  function source() {
+    if (look.mode === 'custom') return picture;
+    if (look.mode === 'artwork') return cover;
+    return null;
+  }
+
+  /* Draw `img` into a fresh bitmap: cover-fit into the box enlarged by Kopuz's
+     overscan, then blurred at `sigma` bitmap px. The edges are replicated
+     first, because Kopuz clamps its edge pixels while a canvas blur would fade
+     to transparent and leave a dark rim. */
+  function paint(cv, img, bw, bh, sigma) {
+    cv.width = bw;
+    cv.height = bh;
+    var plain = document.createElement('canvas');
+    plain.width = bw;
+    plain.height = bh;
+    var p = plain.getContext('2d');
+    var grow = 1 + look.blur * GROW;
+    var fit = Math.max((bw * grow) / img.naturalWidth, (bh * grow) / img.naturalHeight);
+    var w = img.naturalWidth * fit, h = img.naturalHeight * fit;
+    p.imageSmoothingQuality = 'high';
+    p.drawImage(img, (bw - w) / 2, (bh - h) / 2, w, h);
+
+    var pad = Math.min(220, Math.ceil(sigma * 3) + 2);
+    var big = replicate(plain, pad);
+    var c = cv.getContext('2d');
+    c.clearRect(0, 0, bw, bh);
+    if ('filter' in c) c.filter = 'blur(' + sigma.toFixed(2) + 'px)';
+    c.drawImage(big, -pad, -pad);
+    if ('filter' in c) c.filter = 'none';
+    big.width = 0;
+    big.height = 0;
+    plain.width = 0;
+    plain.height = 0;
+  }
+
+  /* `src` inside a `pad`-px margin of its own edge pixels: stretched edge
+     strips and corners, so the blur samples continuation, not transparency. */
+  function replicate(src, pad) {
+    var w = src.width, h = src.height;
+    var out = document.createElement('canvas');
+    out.width = w + 2 * pad;
+    out.height = h + 2 * pad;
+    var c = out.getContext('2d');
+    c.drawImage(src, 0, 0, 1, 1, 0, 0, pad, pad);
+    c.drawImage(src, w - 1, 0, 1, 1, pad + w, 0, pad, pad);
+    c.drawImage(src, 0, h - 1, 1, 1, 0, pad + h, pad, pad);
+    c.drawImage(src, w - 1, h - 1, 1, 1, pad + w, pad + h, pad, pad);
+    c.drawImage(src, 0, 0, 1, h, 0, pad, pad, h);
+    c.drawImage(src, w - 1, 0, 1, h, pad + w, pad, pad, h);
+    c.drawImage(src, 0, 0, w, 1, pad, 0, w, pad);
+    c.drawImage(src, 0, h - 1, w, 1, pad, pad + h, w, pad);
+    c.drawImage(src, 0, 0, w, h, pad, pad, w, h);
+    return out;
+  }
+
+  /* Show a freshly drawn bitmap over the one that was up and fade between
+     them; the old canvas is freed once the fade is over, so two bitmaps exist
+     at most and the rest are gone. */
+  function present(drawInto) {
+    var old = layers[front];
+    var back = layers[1 - front];
+    drawInto(back);
+    back.style.opacity = '1';
+    old.style.opacity = '0';
+    front = 1 - front;
+    clearTimeout(fadeTimer);
+    fadeTimer = setTimeout(function () {
+      old.width = 0;
+      old.height = 0;
+    }, FADE + 60);
+  }
+
+  function clear() {
+    layers[0].style.opacity = '0';
+    layers[1].style.opacity = '0';
+    clearTimeout(fadeTimer);
+    fadeTimer = setTimeout(function () {
+      layers[0].width = 0;
+      layers[0].height = 0;
+      layers[1].width = 0;
+      layers[1].height = 0;
+    }, FADE + 60);
+  }
+
+  /* One bitmap per (picture, blur, bitmap size): the same three draw nothing. */
+  function draw() {
+    var src = source();
+    if (!src) {
+      if (!drawn) return;
+      drawn = '';
+      clear();
+      return;
+    }
+    var b = box();
+    if (b.w < 4 || b.h < 4) return;
+    /* Kopuz's blur is in logical px; one CSS px here is `zoom` of them. A soft
+       picture fits a small bitmap; a light blur needs a finer one, or the
+       stretch shows as blocks. */
+    var soft = look.blur * (1 + look.blur * GROW) / zoom();
+    var side = Math.max(b.w, b.h);
+    var k = Math.min(1, clamp(soft > 0 ? side * 2.5 / soft : LONG_MAX, LONG, LONG_MAX) / side);
+    var bw = Math.max(1, Math.round(b.w * k));
+    var bh = Math.max(1, Math.round(b.h * k));
+    var isCover = src === cover;
+    var sigma = soft * k;
+    var key = [isCover ? 'cover' : 'picture', isCover ? coverUrl : pictureUrl, look.blur, sigma.toFixed(2), bw, bh].join('|');
+    if (key === drawn) return;
+    drawn = key;
+    present(function (cv) { paint(cv, src, bw, bh, sigma); });
+  }
+
+  /* A size change: stretch the bitmap that is up (it is CSS-sized) and redraw
+     200 ms after the last change. */
+  function redrawSoon() {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(function () {
+      resizeTimer = 0;
+      draw();
+    }, RESIZE);
+  }
+
+  window.addEventListener('resize', function () {
+    root.classList.toggle('ky-compact', compact());
+    redrawSoon();
+  });
+  root.classList.toggle('ky-compact', compact());
+
+  function setImage(url, kind) {
+    var isCover = kind === 'cover';
+    if (url === (isCover ? coverUrl : pictureUrl)) return;
+    if (isCover) coverUrl = url; else pictureUrl = url;
+    if (!url) {
+      if (isCover) {
+        cover = null;
+        stage.dataset.cover = '0';
+        coverImg.removeAttribute('src');
+      } else {
+        picture = null;
+      }
+      draw();
+      return;
+    }
+    /* The old picture stays up until this one is decoded. */
+    var img = new Image();
+    img.onload = function () {
+      if ((isCover ? coverUrl : pictureUrl) !== url) return;
+      if (isCover) {
+        cover = img;
+        coverImg.src = url;
+        stage.dataset.cover = '1';
+      } else {
+        picture = img;
+      }
+      draw();
+    };
+    img.src = url;
+  }
+
+  window.ky = {
+    /* The open/close fade: `in` once the window is up (the page starts
+       transparent), `out` before it is hidden, `fade` the two lengths.
+       `in(0)` is a restore: no fade, opaque in the first frame. */
+    in: function (ms) {
+      var snap = Number(ms) === 0;
+      root.classList.remove('ky-out');
+      root.classList.toggle('ky-snap', snap);
+      root.classList.add('ky-in');
+    },
+    out: function () {
+      root.classList.remove('ky-in');
+      root.classList.add('ky-out');
+    },
+    fade: function (inMs, outMs) {
+      var a = Math.max(0, Number(inMs) || 0);
+      var b = Math.max(0, Number(outMs) || 0);
+      root.style.setProperty('--ky-fade-in', a + 'ms');
+      root.style.setProperty('--ky-fade-out', b + 'ms');
+    },
+    /* What Kopuz's window asks for: `custom` (its picture file), `artwork`
+       (the playing cover) or `plain`, the sigma in logical px, the scrim's
+       share, and how far past the panel the picture reaches (its player bar). */
+    look: function (o) {
+      if (!o) return;
+      look.mode = o.mode === 'custom' || o.mode === 'artwork' ? o.mode : 'plain';
+      look.blur = clamp(Number(o.blur) || 0, 0, 100);
+      over.top = Math.max(0, Number(o.overhang && o.overhang.top) || 0);
+      over.bottom = Math.max(0, Number(o.overhang && o.overhang.bottom) || 0);
+      root.style.setProperty('--ky-wp-top', cssPx(over.top).toFixed(2) + 'px');
+      root.style.setProperty('--ky-wp-bottom', cssPx(over.bottom).toFixed(2) + 'px');
+      root.style.setProperty('--ky-scrim', (clamp(Number(o.darkening) || 0, 0, 95) / 100).toFixed(3));
+      draw();
+    },
+    track: function (o) {
+      var title = o && o.title ? String(o.title) : '';
+      var artist = o && o.artist ? String(o.artist) : '';
+      if (titleEl.textContent !== title) titleEl.textContent = title;
+      if (artistEl.textContent !== artist) artistEl.textContent = artist;
+      setPage(titleEl, o && o.albumPage);
+      setPage(artistEl, o && o.artistPage);
+    },
+    cover: function (url) { setImage(url || '', 'cover'); },
+    picture: function (url) { setImage(url || '', 'picture'); }
+  };
+
+  /* ---- KYopuz version (the panel's settings) ------------------------------
+     The panel's settings window belongs to Lyrics+, which rebuilds its page on
+     every render. The card is re-inserted from the state kept here after each
+     render, and the list is read only when that window is open (a hidden panel
+     does no version work, C-ux3b). The calls go through the runtime's panel
+     binding: the chrome's own identity, which plugin code
+     cannot obtain. Only a real press switches: `event.isTrusted` is unforgeable,
+     so a plugin clicking the button is not the user. */
+
+  var VER = { call: null, card: null, listing: null, err: '', status: '', busy: '', checking: false, loading: false, checked: 0, sig: '' };
+  var cardsWatched = null;
+  var cardsWatch = new MutationObserver(reconcileVersion);
+
+  function mk(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+
+  function errText(e) {
+    var m = String((e && e.message) || e || 'failed');
+    return m.length > 220 ? m.slice(0, 217) + '\u2026' : m;
+  }
+
+  function versionCard() {
+    if (VER.card) return VER.card;
+    var card = mk('section', 'lp-set-card ky-v');
+    card.setAttribute('data-ky-version', '');
+    card.appendChild(mk('h3', 'lp-set-ct', 'KYopuz version'));
+    var rows = card.appendChild(mk('div', 'lp-set-rows'));
+    var curRow = mk('div', 'lp-set-kv');
+    curRow.appendChild(mk('span', null, 'Running'));
+    VER.cur = mk('span', 'lp-set-num', '\u2026');
+    VER.cur.setAttribute('data-ky-cur', '');
+    curRow.appendChild(VER.cur);
+    rows.appendChild(curRow);
+
+    var row = mk('div', 'lp-set-row');
+    var main = mk('div', 'lp-set-rmain');
+    var title = mk('div', 'lp-set-rt');
+    title.appendChild(mk('span', 'lp-set-rlbl', 'Switch to'));
+    main.appendChild(title);
+    main.appendChild(mk('div', 'lp-set-rd', 'A build already on this PC switches at once; one from the list is downloaded first. Kopuz keeps playing.'));
+    row.appendChild(main);
+    var right = mk('div', 'lp-set-rc');
+    VER.sel = mk('select', 'lp-set-sel');
+    VER.sel.setAttribute('aria-label', 'KYopuz version to switch to');
+    VER.go = mk('button', 'lp-set-btn', 'Switch');
+    VER.go.type = 'button';
+    VER.go.setAttribute('data-ky-go', '');
+    var pick = mk('span', 'lp-set-selwrap');
+    pick.appendChild(VER.sel);
+    right.appendChild(pick);
+    right.appendChild(VER.go);
+    row.appendChild(right);
+    rows.appendChild(row);
+
+    var btns = mk('div', 'lp-set-btns');
+    VER.check = mk('button', 'lp-set-btn', 'Check for updates');
+    VER.check.type = 'button';
+    VER.note = mk('span', 'lp-set-muted');
+    btns.appendChild(VER.check);
+    btns.appendChild(VER.note);
+    rows.appendChild(btns);
+
+    VER.msg = mk('div', 'lp-set-warn');
+    VER.msg.setAttribute('data-ky-msg', '');
+    VER.msg.hidden = true;
+    rows.appendChild(VER.msg);
+
+    // A different pick may be switchable: redraw so the button follows it (it is
+    // disabled while the pick is the running version).
+    VER.sel.addEventListener('change', function () { renderVersion(); });
+    VER.go.addEventListener('click', function (e) {
+      if (!e.isTrusted) return;   // a plugin's synthetic click is not the user's
+      switchVersion(VER.sel.value);
+    });
+    VER.check.addEventListener('click', function (e) {
+      if (!e.isTrusted) return;
+      checkVersions(true);
+    });
+    VER.card = card;
+    return card;
+  }
+
+  function renderVersion() {
+    if (!VER.card) return;
+    var L = VER.listing;
+    var cur = (L && L.current) || '?';
+    VER.cur.textContent = cur;
+    var opts = [], seen = {};
+    function add(v, label) {
+      if (!v || seen[v]) return;
+      seen[v] = 1;
+      opts.push({ v: v, label: label });
+    }
+    if (L) {
+      (L.installed || []).forEach(function (v) { add(v, v === L.current ? v + '  (running)' : v); });
+      (L.available || []).forEach(function (r) {
+        if (!r || !r.version) return;
+        add(r.version, r.version + (r.prerelease ? '  dev' : '') + (r.has_switcher === false ? '  no switcher' : ''));
+      });
+    }
+    var keep = VER.sel.value;
+    var known = opts.some(function (o) { return o.v === keep; });
+    if (!known) {
+      keep = (L && L.newer && opts.some(function (o) { return o.v === L.newer; })) ? L.newer
+        : (opts.some(function (o) { return o.v === cur; }) ? cur : (opts.length ? opts[0].v : ''));
+    }
+    var sig = opts.map(function (o) { return o.v + '\u0000' + o.label; }).join('\u0001');
+    if (VER.sig !== sig) {
+      VER.sig = sig;
+      VER.sel.replaceChildren();
+      opts.forEach(function (o) {
+        var n = document.createElement('option');
+        n.value = o.v;
+        n.textContent = o.label;
+        VER.sel.appendChild(n);
+      });
+    }
+    VER.sel.value = keep;
+    var busy = !!VER.busy;
+    VER.go.disabled = busy || !VER.sel.value || VER.sel.value === cur;
+    VER.go.textContent = busy ? 'Switching\u2026' : 'Switch';
+    VER.check.disabled = busy || VER.checking || !!(L && !L.token_set);
+    VER.check.textContent = VER.checking ? 'Checking\u2026' : 'Check for updates';
+    VER.note.textContent = VER.busy ? 'Switching to ' + VER.busy + ' \u2014 the panel restarts on the new version.'
+      : VER.status
+        || (L && !L.token_set ? 'No GitHub token is set, so only builds already on this PC can be switched to.' : '');
+    var err = VER.err || (L && L.error) || '';
+    VER.msg.textContent = err;
+    VER.msg.hidden = !err;
+  }
+
+  function loadVersions() {
+    if (!VER.call || VER.loading || !document.body) return;
+    VER.loading = true;
+    VER.call('versions.list', {}).then(function (l) {
+      VER.loading = false;
+      if (l) VER.listing = l;
+      renderVersion();
+      // The first look after opening: a token is set but no window of this version has
+      // asked GitHub yet (the panel's process runs no background check), so ask once.
+      if (l && l.token_set && !(l.available || []).length && !l.error && Date.now() - VER.checked > 600000) checkVersions(false);
+    }, function (e) {
+      VER.loading = false;
+      VER.err = errText(e);
+      renderVersion();
+    });
+  }
+
+  function checkVersions(asked) {
+    if (!VER.call || VER.checking || VER.busy) return;
+    VER.checking = true;
+    VER.err = '';
+    renderVersion();
+    VER.call('versions.check', {}).then(function (l) {
+      VER.checking = false;
+      VER.checked = Date.now();
+      if (l) VER.listing = l;
+      VER.status = asked ? (l && l.newer ? 'Newer: ' + l.newer : (l && l.error ? '' : 'Up to date.')) : VER.status;
+      renderVersion();
+    }, function (e) {
+      VER.checking = false;
+      VER.err = errText(e);
+      renderVersion();
+    });
+  }
+
+  function switchVersion(v) {
+    if (!VER.call || VER.busy || !v) return;
+    var cur = (VER.listing && VER.listing.current) || '';
+    if (v === cur) {
+      VER.status = 'Already running ' + v + '.';
+      renderVersion();
+      return;
+    }
+    VER.busy = v;
+    VER.err = '';
+    VER.status = '';
+    renderVersion();
+    // On success the helper hands over in a moment and this page goes with the old one,
+    // so the note is shown before the call, not after it.
+    VER.call('versions.switch', { version: v }).then(function (r) {
+      if (r && r.same) {
+        VER.busy = '';
+        VER.status = 'Already running ' + v + '.';
+        renderVersion();
+      }
+    }, function (e) {
+      VER.busy = '';
+      VER.err = errText(e);
+      renderVersion();
+    });
+    // The panel normally goes away with the old helper; if it somehow did not, do not
+    // leave the card saying "Switching…" for ever.
+    setTimeout(function () {
+      if (VER.busy === v) {
+        VER.busy = '';
+        VER.status = 'The switch did not restart the panel; see the KYopuz log.';
+        renderVersion();
+      }
+    }, 15000);
+  }
+
+  /* ---- Phone bridge (the panel's settings) --------------------------------
+     The small owner-side card: where phones connect, the tray switch and, while
+     a tray process runs, the bridge's own on/off. Pairing and the device list
+     stay in the tray menu. Host side: `bridge.status`, `bridge.setTray` and
+     `bridge.setEnabled`, through the same chrome binding as the version card.
+     The page is read when this window's General page is shown and every 3 s
+     while it stays on screen; a hidden window reads nothing (C-ux3b). */
+
+  var BR = { call: null, card: null, info: null, loading: false, busy: '', err: '', timer: 0 };
+  var BR_EVERY = 3000;
+
+  function bridgeVisible() {
+    var win = document.querySelector('.lp-set');
+    if (!win || win.hidden) return false;
+    var cards = document.querySelector('.lp-set-cards');
+    return !!(cards && cards.querySelector('[data-key="panelMode"]'));
+  }
+
+  function bridgeCard() {
+    if (BR.card) return BR.card;
+    var card = mk('section', 'lp-set-card ky-br');
+    card.setAttribute('data-ky-bridge', '');
+    card.appendChild(mk('h3', 'lp-set-ct', 'Phone bridge'));
+    var rows = card.appendChild(mk('div', 'lp-set-rows'));
+    var stateRow = mk('div', 'lp-set-kv');
+    stateRow.appendChild(mk('span', null, 'Status'));
+    BR.state = mk('span', null, '\u2026');
+    BR.state.setAttribute('data-ky-br-state', '');
+    stateRow.appendChild(BR.state);
+    rows.appendChild(stateRow);
+
+    BR.trayBox = document.createElement('input');
+    BR.trayBox.type = 'checkbox';
+    BR.trayBox.addEventListener('change', function (e) {
+      if (!e.isTrusted) { renderBridge(); return; }   // a plugin's synthetic click is not the user's
+      setBridge('tray', BR.trayBox.checked);
+    });
+    rows.appendChild(switchRow('Run in the tray (works with Kopuz closed)',
+      'Pairing and the device list are in its menu.',
+      BR.trayBox, null));
+
+    BR.onBox = document.createElement('input');
+    BR.onBox.type = 'checkbox';
+    BR.onBox.addEventListener('change', function (e) {
+      if (!e.isTrusted) { renderBridge(); return; }
+      setBridge('enabled', BR.onBox.checked);
+    });
+    BR.onRow = switchRow('Bridge on', 'Phones can connect while the tray runs.',
+      BR.onBox, true);
+    BR.onRow.setAttribute('data-ky-br-on', '');
+    rows.appendChild(BR.onRow);
+
+    BR.errEl = mk('div', 'lp-set-warn');
+    BR.errEl.setAttribute('data-ky-msg', '');
+    BR.errEl.hidden = true;
+    rows.appendChild(BR.errEl);
+    BR.card = card;
+    return card;
+  }
+
+  // One settings row: label and description on the left, a switch on the right.
+  function switchRow(label, desc, box, hidden) {
+    var row = mk('div', 'lp-set-row');
+    if (hidden) row.hidden = true;
+    var main = mk('div', 'lp-set-rmain');
+    var title = mk('div', 'lp-set-rt');
+    title.appendChild(mk('span', 'lp-set-rlbl', label));
+    main.appendChild(title);
+    if (desc) main.appendChild(mk('div', 'lp-set-rd', desc));
+    row.appendChild(main);
+    var right = mk('div', 'lp-set-rc');
+    var sw = mk('label', 'lp-set-sw');
+    sw.appendChild(box);
+    var track = mk('span', 'lp-set-swtr');
+    track.setAttribute('aria-hidden', 'true');
+    sw.appendChild(track);
+    box.setAttribute('aria-label', label);
+    right.appendChild(sw);
+    row.appendChild(right);
+    return row;
+  }
+
+  function renderBridge() {
+    if (!BR.card) return;
+    var s = BR.info;
+    var state = '\u2026';
+    if (s) {
+      state = s.running ? 'Serving on ' + (s.address || 'the Tailscale address')
+        : s.enabled ? (s.reason || 'Starting\u2026')
+          : 'Bridge is off';
+    }
+    BR.state.textContent = state;
+    BR.state.title = state;
+    var trayOn = !!(s && s.trayMode);
+    BR.trayBox.checked = trayOn;
+    BR.trayBox.disabled = !!BR.busy;
+    var running = !!(s && s.tray);
+    BR.onRow.hidden = !running;
+    var bridgeOn = !!(s && s.enabled);
+    BR.onBox.checked = bridgeOn;
+    BR.onBox.disabled = !!BR.busy;
+    BR.errEl.textContent = BR.err;
+    BR.errEl.hidden = !BR.err;
+  }
+
+  function loadBridge() {
+    if (!BR.call || BR.loading || !bridgeVisible()) return;
+    BR.loading = true;
+    BR.call('bridge.status', {}).then(function (s) {
+      BR.loading = false;
+      if (s) BR.info = s;
+      renderBridge();
+    }, function (e) {
+      BR.loading = false;
+      BR.err = errText(e);
+      renderBridge();
+    });
+  }
+
+  function setBridge(what, on) {
+    if (!BR.call || BR.busy) return;
+    if (what === 'tray' && BR.info && !!BR.info.trayMode === on) return;
+    if (what === 'enabled' && BR.info && !!BR.info.enabled === on) return;
+    BR.busy = what;
+    BR.err = '';
+    renderBridge();
+    BR.call(what === 'tray' ? 'bridge.setTray' : 'bridge.setEnabled', { on: on }).then(function (s) {
+      BR.busy = '';
+      if (s) BR.info = s;
+      renderBridge();
+      // The tray writes its state as it settles; one more read shows it.
+      if (what === 'tray') loadBridge();
+    }, function (e) {
+      BR.busy = '';
+      BR.err = errText(e);
+      renderBridge();
+    });
+  }
+
+  /* Every 3 s while the page is on screen, then stop: the next render of the
+     settings arms it again. No timer runs while the window is hidden. */
+  function armBridge() {
+    if (!BR.call || BR.timer) return;
+    BR.timer = setTimeout(bridgeTick, BR_EVERY);
+  }
+  function bridgeTick() {
+    BR.timer = 0;
+    if (!bridgeVisible()) return;
+    loadBridge();
+    armBridge();
+  }
+
+  /* The card lives at the top of the settings' General page, which is where the
+     window opens. It is re-inserted after every render of that page (the plugin
+     replaces the cards' children), and only then is the list read. */
+  function reconcileVersion() {
+    if (root.classList.contains('ky-inside')) return;   // inside the WinUI app there is no helper to switch
+    var cards = document.querySelector('.lp-set-cards');
+    if (cards !== cardsWatched) {
+      if (cardsWatched) cardsWatch.disconnect();
+      cardsWatched = cards;
+      if (cards) cardsWatch.observe(cards, { childList: true });
+    }
+    var win = document.querySelector('.lp-set');
+    if (!cards || !win || win.hidden) return;
+    if (!cards.querySelector('[data-key="panelMode"]')) return;   // not the General page
+    var card = versionCard();
+    if (cards.firstElementChild !== card) cards.insertBefore(card, cards.firstChild);
+    var bridge = bridgeCard();
+    if (card.nextElementSibling !== bridge) cards.insertBefore(bridge, card.nextSibling);
+    if (!VER.listing && !VER.loading) loadVersions();
+    loadBridge();
+    armBridge();
+  }
+
+  // The settings window is mounted on <body> when it is first opened: watch for that.
+  new MutationObserver(reconcileVersion).observe(document.body, { childList: true });
+
+  // Title and artist: Kopuz's album and artist pages (links from lyricswin.rs).
+  // Lyrics+'s layer is on top of them, so a press counts when the words are under
+  // the pointer and nothing Lyrics+ shows there (a popover, a button) is above them.
+  function setPage(el, link) {
+    if (link) el.setAttribute('data-page', String(link));
+    else el.removeAttribute('data-page');
+  }
+  var KY_LIVE = 'button, a, input, select, textarea, [role="button"], [role="menu"], [role="dialog"], ' +
+    '.lp-pop, .lp-pill, .lp-src, .kmh-panel, #ky-close';
+  function kyLinkAt(x, y) {
+    if (root.classList.contains('ky-out') || root.classList.contains('ky-compact')) return null;
+    var stack = document.elementsFromPoint(x, y);
+    for (var i = 0; i < stack.length; i++) {
+      var el = stack[i];
+      if ((el === titleEl || el === artistEl) && el.hasAttribute('data-page')) return el;
+      if (el.closest && el.closest(KY_LIVE)) return null;
+    }
+    return null;
+  }
+  var kyHot = null;
+  function kyHover(el) {
+    if (el === kyHot) return;
+    if (kyHot) kyHot.classList.remove('ky-hot');
+    kyHot = el;
+    if (el) el.classList.add('ky-hot');
+    root.classList.toggle('ky-hot', !!el);
+  }
+  document.addEventListener('mousemove', function (e) { kyHover(kyLinkAt(e.clientX, e.clientY)); }, true);
+  document.addEventListener('mouseleave', function () { kyHover(null); });
+  document.addEventListener('click', function (e) {
+    if (e.button !== 0) return;
+    var el = kyLinkAt(e.clientX, e.clientY);
+    if (!el) return;
+    e.preventDefault();
+    e.stopPropagation();
+    kyHover(null);
+    if (VER.call) VER.call('panel.open', { link: el.getAttribute('data-page') }).catch(function () {});
+  }, true);
+
+  // The arrow-down button asks the helper to hide the panel, as Kopuz's own sheet does.
+  var closeBtn = document.getElementById('ky-close');
+  if (closeBtn) closeBtn.addEventListener('click', function (e) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (VER.call) VER.call('panel.hide', {}).catch(function () {});
+  });
+
+  // The chrome's bridge call. The runtime hands it over as it is injected, before any
+  // plugin code runs; if the runtime was already up, take the one-shot itself.
+  window.__kyPanelBind = function (call) {
+    VER.call = call || null;
+    BR.call = call || null;
+    reconcileVersion();
+  };
+  if (window.__kmh && window.__kmh._panelBind) {
+    VER.call = window.__kmh._panelBind() || null;
+    BR.call = VER.call;
+  }
+})();
+</script>
+</body>
+</html>

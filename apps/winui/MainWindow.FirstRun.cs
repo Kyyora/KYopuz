@@ -11,7 +11,7 @@ public sealed partial class MainWindow
 {
     private bool _firstRunChecked;
     private bool _firstRunChecking;
-    private bool _logConsentChecked;
+    private bool _logConsentChecked = true; // KYopuz doesn't ask people to send Kopuz logs of a changed app; Settings still has the switch
     private bool _logConsentChecking;
     private FirstRun? _firstRun;
 

@@ -1,164 +1,102 @@
-name: build
-
+# Builds and tests one state of the source. The other workflows call this one; it can't change anything here:
+# it gets no secrets and may only read.
+name: Build
 on:
-  push:
-    branches: [main, master]
-  pull_request:
-
-# A new push to a pull request makes its running checks moot.
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
+  workflow_call:
+    inputs:
+      bundle: { type: string, default: '', description: 'an artifact with a merge that is not pushed yet' }
+      kopuz: { type: string, default: '', description: 'only take the music engine from this newer Kopuz' }
+      since: { type: string, default: '' }
+      quick: { type: boolean, default: false }
+      name: { type: string, default: 'pack' }
+    outputs:
+      ok: { value: '${{ jobs.app.outputs.ok }}' }
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: pwsh
 jobs:
-  locale-parity:
-    runs-on: ubuntu-latest
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: DeterminateSystems/nix-installer-action@main
-
-      - name: Check locale parity against en.ftl
-        run: nix shell nixpkgs#nushell --command nu scripts/check_locales.nu
-
-      - name: Check Rust i18n usage against en.ftl
-        run: nix shell nixpkgs#nushell --command nu scripts/check_i18n_usage.nu
-
-      - name: Check frontend crates know no local source
-        run: nix shell nixpkgs#nushell --command nu scripts/check_frontend_sources.nu
-
-      - name: Check the shared, daemon and apps layer boundaries
-        run: nix shell nixpkgs#nushell --command nu scripts/check_layers.nu
-
-      # The comparison needs a master to read; a shallow checkout carries none.
-      - name: Fetch master for the wire comparison
-        run: git fetch --depth=1 origin master
-
-      - name: Test the proto number check
-        run: nix shell nixpkgs#nushell --command nu scripts/check_proto_numbers.nu test
-
-      - name: Check no proto number changed meaning
-        run: nix shell nixpkgs#nushell --command nu scripts/check_proto_numbers.nu
-
-  # Pull requests only check; master pushes and nightlies do the builds, linking and packaging.
-  # Each system evaluates on its own runner: the pinned app sources are built during evaluation, and a Linux
-  # runner cannot build the aarch64-darwin one.
-  pr-nix-eval:
-    if: github.event_name == 'pull_request'
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - system: x86_64-linux
-            os: ubuntu-latest
-          - system: aarch64-darwin
-            os: macos-latest
-    name: pr-nix-eval (${{ matrix.system }})
-    runs-on: ${{ matrix.os }}
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: DeterminateSystems/nix-installer-action@main
-
-      # Evaluation alone catches a broken flake or a file missing from a package's source.
-      - name: Evaluate the Nix packages and dev shells
-        run: |
-          for output in checks devShells; do
-            nix eval --raw ".#$output.${{ matrix.system }}.default.drvPath"
-            echo
-          done
-
-  pr-clippy:
-    if: github.event_name == 'pull_request'
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, macos-latest]
-        mode: [debug, release]
-
-    name: clippy (${{ matrix.os }}, ${{ matrix.mode }})
-    runs-on: ${{ matrix.os }}
-    env:
-      SQLX_OFFLINE: true
-      # The GPUI workspace builds into the same target dir, so the cache below holds it too.
-      CARGO_TARGET_DIR: ${{ github.workspace }}/target
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          key: clippy-${{ matrix.mode }}
-
-      - name: Run Clippy
-        shell: bash
-        run: cargo clippy --workspace --all-targets ${{ matrix.mode == 'release' && '--release' || '' }} -- -D warnings
-
-      - name: Run Clippy on the GPUI app
-        shell: bash
-        run: cargo clippy --manifest-path apps/kopuz/Cargo.toml --workspace --all-targets ${{ matrix.mode == 'release' && '--release' || '' }} -- -D warnings
-
-  push-build:
-    if: github.event_name == 'push'
-    strategy:
-      matrix:
-        include:
-          - os: ubuntu-latest
-            system: x86_64-linux
-          - os: macos-latest
-            system: aarch64-darwin
-
-    runs-on: ${{ matrix.os }}
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: DeterminateSystems/nix-installer-action@main
-
-      - uses: cachix/cachix-action@v14
-        with:
-          name: kopuz
-          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
-          signingKey: ${{ secrets.CACHIX_SIGNING_KEY }}
-
-      - name: Build Nix package
-        run: nix build .#packages.${{ matrix.system }}.default
-
-      - name: Push result to Cachix
-        run: cachix push kopuz result
-
-  windows-build:
-    if: github.event_name == 'push'
+  helper:
+    name: the helper
     runs-on: windows-latest
-    # The frontends build in their own workspaces into this target dir.
-    env:
-      CARGO_TARGET_DIR: ${{ github.workspace }}/target
-
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: dtolnay/rust-toolchain@stable
-
-      - uses: Swatinem/rust-cache@v2
-        # A new key rebuilds v8, whose build script does not rerun when CARGO_FEATURE_CRT_STATIC changes.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { persist-credentials: false }
+      - if: inputs.bundle != ''
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with: { name: '${{ inputs.bundle }}', path: bundle }
+      - if: inputs.bundle != ''
+        run: ./kyopuz/build/unbundle.ps1
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
-          key: crt-static
-
-      - name: Test the command-line client
-        run: cargo test -p kopuz-ctl
-
-      - name: Pin the frontend to this checkout
-        shell: bash
+          path: |
+            ~/.cargo/registry
+            kyopuz/helper/target
+          key: helper-1-${{ hashFiles('kyopuz/helper/Cargo.lock', 'kyopuz/helper/rust-toolchain.toml') }}
+      - name: test
+        working-directory: kyopuz/helper
         run: |
-          bash scripts/pin-frontend.sh apps/kopuz
-
-      - name: Build the GPUI app, daemon and client
+          rustc --version
+          $said = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          $is = (Get-Content ../version.json -Raw | ConvertFrom-Json).ours
+          if ($said -ne $is) { throw "Cargo.toml says $said and version.json says $is" }
+          $bad = foreach ($what in @('clippy', '--all-targets', '--locked', '--release', '--', '-D', 'warnings'), @('test', '--release', '--locked', '--no-fail-fast'), @('build', '--release', '--locked')) {
+            cargo @what | Out-Host; if ($LASTEXITCODE) { $what[0] }
+          }
+          if ($bad) { "::error::cargo $($bad -join ', ') failed"; exit 1 }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with: { name: 'helper-${{ inputs.name }}', path: kyopuz/helper/target/release/KYopuz.exe, retention-days: 3 }
+  app:
+    name: the app
+    needs: helper
+    runs-on: windows-latest
+    timeout-minutes: 60
+    outputs:
+      ok: ${{ steps.build.outputs.ok }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { fetch-depth: 0, filter: 'blob:none', persist-credentials: false }
+      - if: inputs.bundle != ''
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with: { name: '${{ inputs.bundle }}', path: bundle }
+      - if: inputs.bundle != ''
+        run: ./kyopuz/build/unbundle.ps1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with: { name: 'helper-${{ inputs.name }}', path: 'D:\helper' }
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with: { path: ~/.nuget/packages, key: nuget-1 }
+      - name: a silent sound card (Kopuz's service does not start without one)
+        run: ./kyopuz/build/sound.ps1
+      - name: build and test
+        id: build
+        env:
+          GH_TOKEN: ${{ github.token }}   # reads Kopuz's public releases; build.ps1 keeps it from what it builds and runs
         run: |
-          cargo build --release -p kopuz-kopuzd -p kopuz-ctl
-          cargo build --release --manifest-path apps/kopuz/Cargo.toml -p kopuz
+          ./kyopuz/build/build.ps1 -Helper D:\helper\KYopuz.exe -Work D:\w -Out D:\out -Kopuz '${{ inputs.kopuz }}' -Since '${{ inputs.since }}' -Quick:$${{ inputs.quick }}
+          $code = $LASTEXITCODE
+          "ok=$(($code -eq 0).ToString().ToLower())" >> $env:GITHUB_OUTPUT
+          if (Test-Path D:\out\failed.txt) { "::error::$((Get-Content D:\out\failed.txt -TotalCount 1))" }
+          exit $code
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: log-${{ inputs.name }}
+          path: |
+            D:\out
+            !D:\out\*.zip
+            !D:\out\*.exe
+          retention-days: 14
+      - if: steps.build.outputs.ok == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ${{ inputs.name }}
+          path: |
+            D:\out\*.zip
+            D:\out\*.exe
+            D:\out\*.txt
+            D:\out\*.md
+            D:\out\info.json
+          retention-days: ${{ inputs.quick && 3 || 14 }}
+          compression-level: 0

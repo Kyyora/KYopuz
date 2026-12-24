@@ -242,7 +242,7 @@ internal static partial class KySelfTest
     /// <summary>With KYopuz's helper beside the app its lyrics have to come up in the lyrics place.</summary>
     private static async Task LyricsAsync(MainWindow window, string name, Dictionary<string, long> ms)
     {
-        if (AppContext.GetData("KYOPUZ_KMH") is not string { Length: > 0 }) return;
+        if (AppContext.GetData("KYOPUZ_PROGRAM") is not string { Length: > 0 }) return;
         var clock = System.Diagnostics.Stopwatch.StartNew();
         while (Graft.Find<WebView2>(window.Content) is not { IsLoaded: true, IsHitTestVisible: true, CoreWebView2: not null })
         {
