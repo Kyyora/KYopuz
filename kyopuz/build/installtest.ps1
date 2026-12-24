@@ -13,7 +13,7 @@ $7z = (Get-Command 7z -ErrorAction Ignore)?.Source ?? "$env:ProgramFiles\7-Zip\7
 $port = Get-Random -Minimum 20000 -Maximum 40000
 $list = [Collections.Generic.List[object]]::new()
 $real = Get-Content "$Out\info.json" -Raw | ConvertFrom-Json
-# One more release in the copy of GitHub: the real pack, saying that it is another version.
+# One more release in the copy of GitHub: the real pack, saying that it is another version. ("7z u" would keep the newer of two files.)
 function Add-Release([string]$Ours, [string]$Kopuz, [switch]$Broken) {
     $name = "KYopuz-$Ours-kopuz.$($Kopuz -replace '^.*-nightly\.').zip"; $dir = "$files\$($list.Count)"; $in = "$box\in"
     New-Item -ItemType Directory -Force $dir, $in | Out-Null
@@ -21,7 +21,7 @@ function Add-Release([string]$Ours, [string]$Kopuz, [switch]$Broken) {
     $info = $real | ConvertTo-Json -Depth 5 | ConvertFrom-Json; $info.ours = $Ours; $info.kopuz = $Kopuz
     $info | ConvertTo-Json -Depth 5 | Set-Content "$in\ky-app.json" -Encoding utf8NoBOM
     if ($Broken) { Copy-Item "$env:SystemRoot\System32\whoami.exe" "$in\Kopuz.exe" }
-    Push-Location $in; try { & $7z u -mx=1 "$dir\$name" * | Out-Null } finally { Pop-Location }
+    Push-Location $in; try { & $7z a -mx=1 "$dir\$name" * | Out-Null } finally { Pop-Location }
     Remove-Item $in -Recurse
     "$((Get-FileHash "$dir\$name" -Algorithm SHA256).Hash.ToLower())  $name" | Set-Content "$dir\SHA256SUMS.txt"
     $asset = { param($n) @{ name = $n; size = (Get-Item "$dir\$n").Length; browser_download_url = "http://127.0.0.1:$port/files/$($list.Count)/$n" } }
@@ -39,14 +39,17 @@ function Test-That([string]$What, [bool]$Good, $Seen = '') { if ($Good) { "ok   
 function Invoke-KY([string[]]$Say) {
     $how = [Diagnostics.ProcessStartInfo]::new("$root\KYopuz.exe"); foreach ($w in $Say) { $how.ArgumentList.Add($w) }
     $how.UseShellExecute = $false; $how.CreateNoWindow = $true; $how.RedirectStandardOutput = $how.RedirectStandardError = $true
-    $p = [Diagnostics.Process]::Start($how); $wrong = $p.StandardError.ReadToEndAsync(); $said = $p.StandardOutput.ReadToEnd(); $p.WaitForExit()
-    $script:code = $p.ExitCode; $script:err = $wrong.Result.Trim(); $said
+    $p = [Diagnostics.Process]::Start($how); $wrong = $p.StandardError.ReadToEndAsync(); $said = $p.StandardOutput.ReadToEndAsync()
+    if (-not $p.WaitForExit(180000)) { $p.Kill(); throw "KYopuz $Say did not end" }
+    $script:code = $p.ExitCode; $script:err = $wrong.Result.Trim(); $said.Result
 }
 function Get-Current { (Get-Content "$root\app.json" -Raw | ConvertFrom-Json).current }
 function Stop-All { Get-Process Kopuz, kopuzd, KYopuz -ErrorAction Ignore | Where-Object { $_.Path -like "$box\*" } | Stop-Process -Force -ErrorAction Ignore; Start-Sleep 1 }
-# Opens it from its icon's program and waits until its window is there.
+# What the icon does. Nobody listens to it: the app it opens would hold the line for as long as it runs.
+function Start-KY { if (-not (Start-Process "$root\KYopuz.exe" -PassThru).WaitForExit(60000)) { throw 'KYopuz did not end after opening the app' } }
+# Opens it and waits until its window is there.
 function Open-App {
-    Invoke-KY | Out-Null
+    Start-KY
     foreach ($i in 1..120) { if (-not (Test-Path "$box\home\app\starting")) { return $true }; Start-Sleep -Milliseconds 500 }
     $false
 }
@@ -83,7 +86,7 @@ try {
         $dead = Add-Release '9.2.0' $real.kopuz -Broken
         Invoke-KY 'update', '--id', $dead | Out-Null
         Test-That 'a version that cannot open is there' ((Get-Current) -eq $dead) (Get-Current)
-        foreach ($i in 1..3) { if ((Get-Current) -eq $dead) { Invoke-KY | Out-Null; Start-Sleep 3 } }
+        foreach ($i in 1..3) { if ((Get-Current) -eq $dead) { Start-KY; Start-Sleep 3 } }
         foreach ($i in 1..120) { if (-not (Test-Path "$box\home\app\starting")) { break }; Start-Sleep -Milliseconds 500 }
         Test-That 'it is taken back by itself, and the one before opens' ((Get-Current) -eq $newOurs -and -not (Test-Path "$box\home\app\starting")) (Get-Current)
         Stop-All

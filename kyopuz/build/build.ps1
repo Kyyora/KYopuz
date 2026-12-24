@@ -6,7 +6,7 @@
 # needs less memory. The second one is packed when it does and shows all that the first one does, else the first.
 #   -Kopuz <tag>   take the service from this newer Kopuz, for a Kopuz our app does not fit yet (see docs/updates.md)
 #   -Since <tag>   what is new from Kopuz counts from here
-#   -Quick         only the first build and only two looks: for changes on their way in
+#   -Quick         only the first build and only three looks: for changes on their way in
 # A failure ends with exit 1 and one line in <Out>\failed.txt. Needs git, gh, 7z and the .NET SDK.
 param([Parameter(Mandatory)][string]$Helper, [Parameter(Mandatory)][string]$Work, [Parameter(Mandatory)][string]$Out,
     [string]$Kopuz = '', [string]$Since = '', [string]$NuGetConfig = '', [switch]$Quick, [switch]$NoTest)
@@ -15,7 +15,7 @@ $here = $PSScriptRoot; $repo = (Resolve-Path "$here\..\..").Path
 $version = Get-Content "$repo\kyopuz\version.json" -Raw | ConvertFrom-Json
 $fits = 'v' + $version.kopuz                       # the Kopuz this source is made from
 $Tag = if ($Kopuz) { $Kopuz } else { $fits }       # the Kopuz whose service comes along
-$looks = if ($Quick) { 'kopuz', 'windows' } else { @(Get-Content "$here\looks.txt" | Where-Object { $_ }) }
+$looks = if ($Quick) { 'kopuz', 'windows', 'legacy' } else { @(Get-Content "$here\looks.txt" | Where-Object { $_ }) }
 New-Item -ItemType Directory -Force $Work, $Out | Out-Null
 $Work = (Resolve-Path $Work).Path; $Out = (Resolve-Path $Out).Path; $Helper = (Resolve-Path $Helper).Path
 $src = Join-Path $Work 'src'; $app = Join-Path $Work 'app'

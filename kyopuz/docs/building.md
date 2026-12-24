@@ -11,7 +11,7 @@ cd kyopuz/helper; cargo build --release; cd ../..
 pwsh kyopuz/build/build.ps1 -Helper kyopuz/helper/target/release/KYopuz.exe -Work D:\work -Out D:\out -Quick
 ```
 
-`-Quick` builds once and tests two looks. `installtest.ps1` installs, updates, goes back and removes the finished pack. The test (`selftest.ps1`) starts the app with a library of its own in a temporary
+`-Quick` builds once and tests three looks. `installtest.ps1` installs, updates, goes back and removes the finished pack. The test (`selftest.ps1`) starts the app with a library of its own in a temporary
 folder; it never touches your music or settings.
 
 To try a pack like an update, in folders of its own:

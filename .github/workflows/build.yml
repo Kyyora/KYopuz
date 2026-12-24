@@ -81,6 +81,7 @@ jobs:
           exit $code
       - name: install it, update it, go back, remove it
         id: install
+        timeout-minutes: 12
         run: ./kyopuz/build/installtest.ps1 -Out D:\out -Start
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
