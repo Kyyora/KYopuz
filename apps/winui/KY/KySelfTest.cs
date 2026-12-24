@@ -123,7 +123,7 @@ internal static partial class KySelfTest
             JsonObject Map<T>(Dictionary<string, T> of, Func<T, JsonNode?> say) => new(of.Select(pair => new KeyValuePair<string, JsonNode?>(pair.Key, say(pair.Value))));
             var report = new JsonObject
             {
-                ["ok"] = wrong.Length == 0, ["look"] = Theme.Current.ToString(), ["pages"] = List(seen), ["ms"] = Map(ms, took => took), ["shown"] = Map(shown, List),
+                ["ok"] = wrong.Length == 0, ["look"] = Looks.Now.Id, ["pages"] = List(seen), ["ms"] = Map(ms, took => took), ["shown"] = Map(shown, List),
                 ["compiled"] = new JsonArray(List(compiled[0]), List(compiled[1])), ["heap"] = GC.GetGCMemoryInfo().TotalCommittedBytes >> 20, ["missed"] = List(Missed.Order()), ["wrong"] = List(wrong),
             };
             File.WriteAllText(Report!, report.ToJsonString());

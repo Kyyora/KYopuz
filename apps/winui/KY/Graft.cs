@@ -15,7 +15,7 @@ namespace Kopuz.KY;
 /// </summary>
 internal static partial class Graft
 {
-    private static readonly Dictionary<(string Type, Style? Base, string Setters), Style> Worn = new();
+    private static readonly Dictionary<(string Type, Style? Base, string Setters), Style> Closet = new();
     private static readonly HashSet<string> Failed = [];
     private static readonly SolidColorBrush Clear = new(Microsoft.UI.Colors.Transparent);
 
@@ -81,13 +81,17 @@ internal static partial class Graft
     private static Style Dress(string type, Style? under, params (DependencyProperty Property, string Name, string Brush)[] paints)
     {
         var setters = string.Concat(paints.Select(paint => $"<Setter Property=\"{paint.Name}\" Value=\"{{ThemeResource {paint.Brush}}}\" />"));
-        if (Worn.TryGetValue((type, under, setters), out var style)) return style;
+        if (Closet.TryGetValue((type, under, setters), out var style)) return style;
         // A style of its own takes an icon out of the reach of the one that names the font.
-        if (type == nameof(FontIcon) && under is null) under = Application.Current.Resources.TryGetValue(typeof(FontIcon), out var icons) ? icons as Style : null;
+        if (type is nameof(FontIcon) or nameof(TextBlock) && under is null)
+            under = Application.Current.Resources.TryGetValue(type == nameof(FontIcon) ? typeof(FontIcon) : typeof(TextBlock), out var usual) ? usual as Style : null;
         style = (Style)XamlReader.Load($"<Style xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" TargetType=\"{type}\">{setters}</Style>");
         if (under is not null) style.BasedOn = under;
-        return Worn[(type, under, setters)] = style;
+        return Closet[(type, under, setters)] = style;
     }
+
+    /// <summary>One of our styles with a few of its brushes named anew.</summary>
+    public static Style Worn(string type, string under, params (string Name, string Brush)[] paints) => Dress(type, Look(under), [.. paints.Select(paint => (Control.BackgroundProperty, paint.Name, paint.Brush))]);
 
     /// <summary>What names no colour of its own takes it from here; the system's own white stands for it otherwise.</summary>
     public static void Words(Control? holder)
@@ -269,7 +273,7 @@ internal static partial class Graft
         Column(cover, 1, HorizontalAlignment.Left);
         Column(lines, 1);
         var queued = false;
-        void Indent() => lines.Margin = new Thickness((cover.Visibility == Visibility.Visible ? queued ? 52 : 56 : 0) + (queued ? 14 : 0), 0, 0, 0);
+        void Indent() => lines.Margin = new Thickness((cover.Visibility == Visibility.Visible ? queued ? 52 : Looks.Now.RowCover + 16 : 0) + (queued ? 14 : 0), 0, 0, 0);
         cover.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => Indent());
         Indent();
         Column(Part<FrameworkElement>(row, "ArtistLink"), 2);
@@ -283,12 +287,29 @@ internal static partial class Graft
         Round(more, 32, 16, "RoundSoftButton");
         Column(more, 5, HorizontalAlignment.Center);
 
-        title.FontWeight = FontWeights.SemiBold;
+        title.FontWeight = Looks.Now.RowWeight;
+        if (Looks.Now.RowCorner != 6) cover.CornerRadius = new CornerRadius(Looks.Now.RowCorner);
         Letter(Part<TextBlock>(row, "IndexText"), 12);
         var length = Part<TextBlock>(row, "DurationText");
         Letter(length, 12);
         Ink(length, "KyFaint");
         if (Part<FontIcon>(row, "PlayingGlyph") is { } glyph) glyph.FontSize = 12;
+        if (Looks.Now.RowFades)
+        {
+            foreach (var (name, faint) in new[] { ("ArtistLink", .9), ("AlbumLink", .65) })
+            {
+                if (Part<HyperlinkButton>(row, name) is not { } link) continue;
+                Paint(link, (Control.ForegroundProperty, "Foreground", "KyFaint"));
+                link.Opacity = faint;
+            }
+            if (length is not null) length.Opacity = .65;
+        }
+        if (Looks.Now.Row != 56)
+        {
+            root.Height = Looks.Now.Row;
+            cover.Width = cover.Height = Looks.Now.RowCover;
+            foreach (var button in new Control?[] { heart, more }) if (button is not null) Round(button, 28, 12);
+        }
 
         // An album lists its artist beside every song, also when all are by the same one.
         var by = Part<HyperlinkButton>(row, "ArtistLink");
@@ -312,6 +333,7 @@ internal static partial class Graft
             if (!ReferenceEquals(item.Columns, TrackColumns.Queue)) return;
             queued = true;
             Gaps(0);
+            cover.Width = cover.Height = 40;
             // A heading over it may already have made it taller.
             if (root.Padding.Top == 0) root.Height = 60;
             root.ColumnDefinitions[0].Width = new GridLength(14);
@@ -550,15 +572,38 @@ internal static partial class Graft
             // The first row of a page leads it, a size up from the ones below.
             shelf.DataContextChanged += (_, args) =>
             {
-                var leads = args.NewValue is ShelfModel { Tag: "for_you" } or ShelfModel { Title: "Jump back in" };
+                var leads = Looks.Now.Nav != LookNav.List && args.NewValue is ShelfModel { Tag: "for_you" } or ShelfModel { Title: "Jump back in" };
                 header.FontSize = leads ? 30 : 24;
                 header.LineHeight = leads ? 40 : 32;
                 header.Margin = new Thickness(0, leads ? 9 : 5, 0, 0);
             };
             header.LineHeight = 32;
             header.Margin = new Thickness(0, 5, 0, 0);
+            if (Looks.Now.Eyebrows && Holder(shelf.Content, header) is { } around)
+            {
+                var word = Eyebrow("");
+                shelf.DataContextChanged += (_, args) => word.Text = WireText.T(args.NewValue is ShelfModel { Title: var title } && title.Contains("rtist", StringComparison.Ordinal) ? "Artists" : "Music");
+                word.Text = WireText.T("Music");
+                if (around is StackPanel) around.Children.Insert(0, word);
+                else
+                {
+                    Grid.SetColumn(word, Grid.GetColumn(header));
+                    Grid.SetRow(word, Grid.GetRow(header));
+                    word.VerticalAlignment = VerticalAlignment.Top;
+                    word.Margin = new Thickness(0, -12, 0, 0);
+                    around.Children.Add(word);
+                }
+            }
         }
     });
+
+    /// <summary>The small word over a heading.</summary>
+    private static TextBlock Eyebrow(string text)
+    {
+        var word = new TextBlock { Text = WireText.T(text), FontSize = 10, FontWeight = FontWeights.Bold, LineHeight = 14, Opacity = .7, HorizontalAlignment = HorizontalAlignment.Left };
+        Ink(word, "KyFaint");
+        return word;
+    }
 
     /// <summary>One card and the gap after it, and what the strip's ends add to the cards' length.</summary>
     public const double ShelfSlot = 196, ShelfEnds = -16;

@@ -27,6 +27,10 @@
             <SolidColorBrush x:Key="KyStrip" Color="#59000000" />
             <SolidColorBrush x:Key="KyCaption" Color="#A6FFFFFF" />
             <SolidColorBrush x:Key="KySwitchOff" Color="#FF8A8A8A" />
+            <SolidColorBrush x:Key="KyRaised" Color="#FF202020" />
+            <SolidColorBrush x:Key="KyContainer" Color="#FF202020" />
+            <SolidColorBrush x:Key="KyOutline" Color="#1AFFFFFF" />
+            <SolidColorBrush x:Key="KyTone" Color="#29FFFFFF" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="Light">
             <SolidColorBrush x:Key="ThinSliderTrack" Color="#26000000" />
@@ -52,6 +56,10 @@
             <SolidColorBrush x:Key="KyStrip" Color="#59FFFFFF" />
             <SolidColorBrush x:Key="KyCaption" Color="#A6000000" />
             <SolidColorBrush x:Key="KySwitchOff" Color="#FF8A8A8A" />
+            <SolidColorBrush x:Key="KyRaised" Color="#FFF3F3F3" />
+            <SolidColorBrush x:Key="KyContainer" Color="#FFF3F3F3" />
+            <SolidColorBrush x:Key="KyOutline" Color="#1A000000" />
+            <SolidColorBrush x:Key="KyTone" Color="#29000000" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="HighContrast">
             <SolidColorBrush x:Key="ThinSliderTrack" Color="#2EFFFFFF" />
@@ -77,8 +85,15 @@
             <SolidColorBrush x:Key="KyStrip" Color="{ThemeResource SystemColorWindowColor}" />
             <SolidColorBrush x:Key="KyCaption" Color="{ThemeResource SystemColorWindowTextColor}" />
             <SolidColorBrush x:Key="KySwitchOff" Color="{ThemeResource SystemColorGrayTextColor}" />
+            <SolidColorBrush x:Key="KyRaised" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="KyContainer" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="KyOutline" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="KyTone" Color="{ThemeResource SystemColorHighlightColor}" />
         </ResourceDictionary>
     </ResourceDictionary.ThemeDictionaries>
+
+    <CornerRadius x:Key="KyWordsOuter">12</CornerRadius>
+    <CornerRadius x:Key="KyWordsInner">8</CornerRadius>
 
     <!-- A round glyph button: the hover wash replaces the rest fill instead of stacking on a translucent one. -->
     <Style x:Key="RoundButton" TargetType="Button">
@@ -345,6 +360,88 @@
             </Setter.Value>
         </Setter>
     </Style>
+
+    <!-- The same line as Material draws it: thick, with a bar for a knob that is always there. -->
+    <Style x:Key="ThickSlider" TargetType="Slider">
+        <Setter Property="Background" Value="{ThemeResource ThinSliderTrack}" />
+        <Setter Property="Foreground" Value="{ThemeResource AccentFillColorDefaultBrush}" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="IsThumbToolTipEnabled" Value="False" />
+        <Setter Property="UseSystemFocusVisuals" Value="False" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Slider">
+                    <Grid Background="Transparent">
+                        <VisualStateManager.VisualStateGroups>
+                            <VisualStateGroup x:Name="CommonStates">
+                                <VisualState x:Name="Normal">
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="HorizontalThumb" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.12" />
+                                    </Storyboard>
+                                </VisualState>
+                                <VisualState x:Name="PointerOver">
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="HorizontalThumb" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.12" />
+                                    </Storyboard>
+                                </VisualState>
+                                <VisualState x:Name="Pressed">
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="HorizontalThumb" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.12" />
+                                    </Storyboard>
+                                </VisualState>
+                                <VisualState x:Name="Disabled">
+                                    <VisualState.Setters>
+                                        <Setter Target="SliderContainer.Opacity" Value="0.4" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                            </VisualStateGroup>
+                            <VisualStateGroup x:Name="FocusStates">
+                                <VisualState x:Name="Focused">
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="FocusKnob" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.12" />
+                                    </Storyboard>
+                                </VisualState>
+                                <VisualState x:Name="Unfocused">
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="FocusKnob" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.12" />
+                                    </Storyboard>
+                                </VisualState>
+                            </VisualStateGroup>
+                        </VisualStateManager.VisualStateGroups>
+                        <Grid x:Name="SliderContainer" Height="24" Background="Transparent">
+                            <Grid x:Name="HorizontalTemplate">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Rectangle x:Name="HorizontalTrackRect" Grid.ColumnSpan="3" Height="12" RadiusX="6" RadiusY="6" Margin="6,0,6,0"
+                                           Fill="{TemplateBinding Background}" VerticalAlignment="Center" />
+                                <!-- Slider sizes this rectangle to the thumb's travel; the margins pull the visible fill from the track's left end to the knob's centre. -->
+                                <Rectangle x:Name="HorizontalDecreaseRect" Grid.Column="0" Height="12" RadiusX="6" RadiusY="6" Margin="6,0,-6,0"
+                                           Fill="{TemplateBinding Foreground}" VerticalAlignment="Center" HorizontalAlignment="Left" IsHitTestVisible="False" />
+                                <Thumb x:Name="HorizontalThumb" Grid.Column="1" Width="12" Height="24" Opacity="1" AutomationProperties.AccessibilityView="Raw">
+                                    <Thumb.Template>
+                                        <ControlTemplate TargetType="Thumb">
+                                            <Grid Background="Transparent">
+                                                <Rectangle Width="4" Height="24" RadiusX="2" RadiusY="2" Fill="{ThemeResource AccentFillColorDefaultBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            </Grid>
+                                        </ControlTemplate>
+                                    </Thumb.Template>
+                                </Thumb>
+                                <!-- Focus fades its own knob so the two state groups never animate the same Opacity. -->
+                                <Rectangle x:Name="FocusKnob" Grid.Column="1" Width="6" Height="24" RadiusX="3" RadiusY="3" Fill="{ThemeResource AccentFillColorDefaultBrush}" Opacity="0"
+                                         HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False" />
+                            </Grid>
+                        </Grid>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
     <!-- The side panel's tabs: a small pill whose chosen fill and lit text sit over a hover layer, so the two state groups never fight. -->
     <Style x:Key="SegmentButton" TargetType="RadioButton">
         <Setter Property="Foreground" Value="{ThemeResource KyFaint}" />
@@ -491,6 +588,75 @@
                                 </Thumb.Template>
                             </Thumb>
                         </Grid>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- The old app's switch: both words beside each other, the chosen one on a lit ground. Only the other half can be pressed. -->
+    <Style x:Key="KyWords" TargetType="ToggleSwitch" BasedOn="{StaticResource KySwitch}">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ToggleSwitch">
+                    <Grid x:Name="Whole" Background="Transparent">
+                        <VisualStateManager.VisualStateGroups>
+                            <VisualStateGroup x:Name="CommonStates">
+                                <VisualState x:Name="Normal" />
+                                <VisualState x:Name="PointerOver" />
+                                <VisualState x:Name="Pressed" />
+                                <VisualState x:Name="Disabled">
+                                    <VisualState.Setters>
+                                        <Setter Target="Whole.Opacity" Value="0.5" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                            </VisualStateGroup>
+                            <VisualStateGroup x:Name="ToggleStates">
+                                <VisualState x:Name="Dragging" />
+                                <VisualState x:Name="Off">
+                                    <VisualState.Setters>
+                                        <Setter Target="SwitchThumb.(Grid.Column)" Value="0" />
+                                        <Setter Target="OnWord.Foreground" Value="{ThemeResource TextFillColorTertiaryBrush}" />
+                                        <Setter Target="OffWord.Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}" />
+                                    </VisualState.Setters>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="LitMove" Storyboard.TargetProperty="X" To="92" Duration="0:0:0.2" />
+                                    </Storyboard>
+                                </VisualState>
+                                <VisualState x:Name="On">
+                                    <VisualState.Setters>
+                                        <Setter Target="SwitchThumb.(Grid.Column)" Value="1" />
+                                        <Setter Target="OnWord.Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}" />
+                                        <Setter Target="OffWord.Foreground" Value="{ThemeResource TextFillColorTertiaryBrush}" />
+                                    </VisualState.Setters>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="LitMove" Storyboard.TargetProperty="X" To="0" Duration="0:0:0.2" />
+                                    </Storyboard>
+                                </VisualState>
+                            </VisualStateGroup>
+                        </VisualStateManager.VisualStateGroups>
+                        <Border Width="192" Height="40" CornerRadius="{ThemeResource KyWordsOuter}" BorderThickness="1" Padding="3" Background="{ThemeResource KyFill}" BorderBrush="{ThemeResource KyOutline}">
+                            <Grid x:Name="SwitchAreaGrid" Background="Transparent">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition />
+                                    <ColumnDefinition />
+                                </Grid.ColumnDefinitions>
+                                <Border Grid.ColumnSpan="2" Width="92" HorizontalAlignment="Left" CornerRadius="{ThemeResource KyWordsInner}" Background="{ThemeResource KyLit}">
+                                    <Border.RenderTransform>
+                                        <TranslateTransform x:Name="LitMove" />
+                                    </Border.RenderTransform>
+                                </Border>
+                                <TextBlock x:Name="OnWord" Text="Enabled" FontSize="11" FontWeight="Bold" TextTrimming="CharacterEllipsis" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                <TextBlock x:Name="OffWord" Grid.Column="1" Text="Disabled" FontSize="11" FontWeight="Bold" TextTrimming="CharacterEllipsis" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                <Thumb x:Name="SwitchThumb" AutomationProperties.AccessibilityView="Raw">
+                                    <Thumb.Template>
+                                        <ControlTemplate TargetType="Thumb">
+                                            <Rectangle Fill="Transparent" />
+                                        </ControlTemplate>
+                                    </Thumb.Template>
+                                </Thumb>
+                            </Grid>
+                        </Border>
                     </Grid>
                 </ControlTemplate>
             </Setter.Value>

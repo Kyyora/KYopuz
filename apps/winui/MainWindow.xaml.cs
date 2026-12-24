@@ -1468,6 +1468,7 @@ public sealed partial class MainWindow : Window
     {
         if (_firstRun is not null || IsMiniPlayerOpen) return;
         if (NowPlayingHost.Visibility == Visibility.Visible) ShowNowPlaying(false);
+        KyToSearch();
         SearchBox.Focus(FocusState.Keyboard);
     }
 

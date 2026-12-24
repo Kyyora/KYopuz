@@ -155,7 +155,7 @@ internal static class Theme
     {
         try
         {
-            return File.ReadAllText(LookPath).Trim() == "kopuz" ? Look.Kopuz : Look.Windows;
+            return KY.Looks.Base(File.ReadAllText(LookPath).Trim());
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {

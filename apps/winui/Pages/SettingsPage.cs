@@ -586,15 +586,7 @@ public sealed partial class SettingsPage : KopuzPage
     private void AddAppearance()
     {
         Header("Appearance");
-        var looks = new[] { new Choice<Look>("Windows", Look.Windows), new("Kopuz", Look.Kopuz) };
-        var look = new ComboBox { ItemsSource = looks, MinWidth = 220, SelectedItem = looks.First(choice => choice.Value == Session.Window.Look) };
-        look.SelectionChanged += (_, _) =>
-        {
-            if (look.SelectedItem is not Choice<Look> chosen || KY.KyLook.Later(chosen.Value) || chosen.Value == Session.Window.Look) return;
-            Session.Window.Look = chosen.Value;
-            Reload();
-        };
-        Card("\uE771", "Look", "Windows uses Mica and your accent colour. Kopuz uses the Kopuz app's themes.", look);
+        _body.Children.Add(KY.Looks.Card());
         if (Session.Config is { } cfg)
         {
             var langs = WireText.AvailableLocales.Select(entry => new Choice<string>(entry.Code == "auto" ? WireText.T(entry.Label) : entry.Label, entry.Code));

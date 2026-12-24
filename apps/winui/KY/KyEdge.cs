@@ -9,7 +9,7 @@ using Microsoft.UI.Xaml.Media;
 namespace Kopuz.KY;
 
 /// <summary>
-/// The left edge of a side panel: drag it to make the panel wider or narrower, press it twice for the usual width, or
+/// The inner edge of a side panel, its left one unless said otherwise: drag it to make the panel wider or narrower, press it twice for the usual width, or
 /// use the arrow keys. The width is kept on this PC under the panel's name.
 /// </summary>
 internal sealed partial class KyEdge : Grid
@@ -19,13 +19,17 @@ internal sealed partial class KyEdge : Grid
     private readonly Action<double?> _set;
     private readonly Border _line = new() { Width = 2, HorizontalAlignment = HorizontalAlignment.Left, Opacity = 0, IsHitTestVisible = false };
     private double _from, _at;
+    private readonly int _way;
     private bool _held, _due;
     private long _pressed;
 
     /// <param name="now">The panel's width at the moment.</param>
     /// <param name="set">Gives it another one; null is the usual width.</param>
-    public KyEdge(Func<double> now, Action<double?> set)
+    /// <param name="right">For a panel at the window's left, which grows the other way.</param>
+    public KyEdge(Func<double> now, Action<double?> set, bool right = false)
     {
+        _way = right ? -1 : 1;
+        if (right) _line.HorizontalAlignment = HorizontalAlignment.Center;
         (_now, _set) = (now, set);
         Width = Reach;
         HorizontalAlignment = HorizontalAlignment.Left;
@@ -51,7 +55,7 @@ internal sealed partial class KyEdge : Grid
                 _set(null);
                 return;
             }
-            if (CapturePointer(args.Pointer)) (_held, _from, _at) = (true, at + _now(), at);
+            if (CapturePointer(args.Pointer)) (_held, _from, _at) = (true, _way * at + _now(), at);
         };
         PointerMoved += (_, args) =>
         {
@@ -69,7 +73,7 @@ internal sealed partial class KyEdge : Grid
         {
             var step = args.Key switch { Windows.System.VirtualKey.Left => 20, Windows.System.VirtualKey.Right => -20, _ => 0 };
             if (step == 0) return;
-            _set(_now() + step);
+            _set(_now() + _way * step);
             args.Handled = true;
         };
     }
@@ -80,7 +84,7 @@ internal sealed partial class KyEdge : Grid
     {
         CompositionTarget.Rendering -= Step;
         _due = false;
-        if (_held) _set(_from - _at);
+        if (_held) _set(_from - _way * _at);
     }
 
     // ---- the widths people chose ----

@@ -23,7 +23,7 @@ internal static partial class Graft
         root.Spacing = 0;
         root.HorizontalAlignment = HorizontalAlignment.Center;
         body.Spacing = 0;
-        title.Height = 36;
+        title.Height = Looks.Now.TitleBox;
 
         top.Children.Remove(search);
         top.ColumnDefinitions.Clear();
@@ -46,7 +46,7 @@ internal static partial class Graft
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
         strip.Content = null;
         var back = new Grid { Height = 43, BorderThickness = new Thickness(0, 0, 0, 1), BackgroundSizing = BackgroundSizing.OuterBorderEdge, Children = { row } };
-        Paint(back, (Panel.BackgroundProperty, "Background", "KyStrip"), (Grid.BorderBrushProperty, "BorderBrush", "KyHairline"));
+        Paint(back, (Panel.BackgroundProperty, "Background", Looks.Now.Tonal ? "KyClear" : "KyStrip"), (Grid.BorderBrushProperty, "BorderBrush", "KyHairline"));
         strip.Content = back;
         strip.HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden;
         strip.Margin = new Thickness(0, 0, 0, 16);
@@ -108,7 +108,7 @@ internal static partial class Graft
             title.Margin = new Thickness(0);
             var arrow = new FontIcon { FontSize = 12, HorizontalAlignment = HorizontalAlignment.Right };
             Paint(arrow, (IconElement.ForegroundProperty, "Foreground", "KyCaption"));
-            var name = new TextBlock { Text = title.Text, FontSize = 12, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+            var name = new TextBlock { Text = Looks.Now.Capitals ? title.Text.ToUpper(System.Globalization.CultureInfo.CurrentCulture) : title.Text, FontSize = Looks.Now.Tonal ? 16 : 12, FontWeight = Looks.Now.Tonal ? FontWeights.Medium : FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
             Ink(name, "KyCaption");
             var head = new SectionHead(arrow, title.Text);
             var frame = new Border { Height = 40, Tag = head, BackgroundSizing = BackgroundSizing.OuterBorderEdge };

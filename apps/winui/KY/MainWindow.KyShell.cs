@@ -22,16 +22,61 @@ public sealed partial class MainWindow
         if (!KyLook.On || _kyShell || !_shellBuilt) return;
         _kyShell = true;
         Graft.Do("title strip", KyTitleStrip);
-        Graft.Do("top bar", KyTopBar);
-        Graft.Do("search", KySearch);
-        Graft.Do("playlists", KyPlaylistsColumn);
+        if (Looks.Now.Nav == LookNav.List)
+        {
+            Graft.Do("playlists", KyPlaylistsColumn);
+            Graft.Do("side list", KySide);
+        }
+        else
+        {
+            Graft.Do("top bar", KyTopBar);
+            Graft.Do("search", KySearch);
+            Graft.Do("playlists", KyPlaylistsColumn);
+        }
         Graft.Do("side column", () =>
         {
             Graft.Side(Side);
             PaneHost.BackgroundSizing = BackgroundSizing.OuterBorderEdge;
             Graft.Paint(PaneHost, (Border.BackgroundProperty, "Background", "KyPanel"), (Border.BorderBrushProperty, "BorderBrush", "KyHairline"));
         });
+        if (Looks.Now.Floats) Graft.Do("cards", KyCards);
         KyChrome((ContentFrame.Content as Pages.KopuzPage)?.Section);
+    }
+
+    /// <summary>The page and what is beside it as round cards on the look's own ground, which gives way to a picture behind the window.</summary>
+    private void KyCards()
+    {
+        if (Nav.Content is not Grid around) return;
+        var ground = new Border { IsHitTestVisible = false };
+        Graft.Paint(ground, (Border.BackgroundProperty, "Background", "KyGround"));
+        Grid.SetRowSpan(ground, 3);
+        Root.Children.Insert(Root.Children.IndexOf(_backdrop) + 1, ground);
+        void Ground() => ground.Visibility = BackdropPicture is null ? Visibility.Visible : Visibility.Collapsed;
+        BackdropChanged += Ground;
+        Ground();
+        var card = new Border { Margin = new Thickness(8, 8, 12, 0), CornerRadius = new CornerRadius(28) };
+        Graft.Paint(card, (Border.BackgroundProperty, "Background", "KyContainer"));
+        Grid.SetColumn(card, 1);
+        Grid.SetRow(card, 1);
+        Grid.SetRowSpan(card, 2);
+        around.Children.Insert(0, card);
+        FrameHost.Margin = card.Margin;
+        PaneHost.Margin = new Thickness(0, 8, 12, 0);
+        Graft.Paint(PaneHost, (Border.BackgroundProperty, "Background", "KyContainer"));
+        void Shape()
+        {
+            foreach (var host in new[] { FrameHost, PaneHost })
+            {
+                if (host.CornerRadius.BottomLeft != 28) host.CornerRadius = new CornerRadius(28);
+                if (host.BorderThickness != default) host.BorderThickness = default;
+            }
+        }
+        foreach (var host in new[] { FrameHost, PaneHost })
+        {
+            host.RegisterPropertyChangedCallback(Border.CornerRadiusProperty, (_, _) => Shape());
+            host.RegisterPropertyChangedCallback(Border.BorderThicknessProperty, (_, _) => Shape());
+        }
+        Shape();
     }
 
     // ---- the side pane's width ----
@@ -240,6 +285,7 @@ public sealed partial class MainWindow
     /// <summary>The rows as "5 tracks", the open one lit, after the app has filled the list.</summary>
     private void KyPlaylists()
     {
+        if (_kySide is not null) SideLists();
         if (!_kyShell || PlaylistsPanel.Visibility != Visibility.Visible) return;
         Graft.Do("playlist rows", () =>
         {
@@ -282,6 +328,7 @@ public sealed partial class MainWindow
         // The library's sections are at the head of its own pages, and the playlists button only matters while their column is shut.
         LibraryFacets.Visibility = Visibility.Collapsed;
         KopuzPlaylistsToggle.Visibility = PlaylistsPanel.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+        SideChrome(page, section);
         if (page is Pages.KopuzPage shown) Graft.Section(shown);
     }
 }

@@ -125,7 +125,7 @@ public sealed partial class KyPlayer : UserControl
             RequestedTheme = ElementTheme.Light;
             RequestedTheme = ElementTheme.Dark;
         });
-        Volume.Fill = global::Kopuz.Theme.Brush("KyStrong", dark: true);
+        if (!Looks.Now.Thick) Volume.Fill = global::Kopuz.Theme.Brush("KyStrong", dark: true);
         Volume.GlyphBrush = global::Kopuz.Theme.Brush("TextFillColorSecondaryBrush", dark: true);
         PlayerTransport.Tint();
         var ground = KyLook.On && global::Kopuz.Theme.Brush("KyGround", dark: true) is SolidColorBrush { Color: var own } ? own : Microsoft.UI.Colors.Black;
@@ -388,7 +388,7 @@ public sealed partial class KyPlayer : UserControl
     }
 
     /// <summary>The side panel's width: the share the GPUI app gives it until somebody drags its edge.</summary>
-    private static double SideWidth(double window) => Math.Clamp(KyEdge.Chosen("player") ?? Math.Min(window * 0.38, 1000), 340, Math.Max(340, window - 420));
+    private static double SideWidth(double window) => Math.Clamp(KyEdge.Chosen("player") ?? Math.Min(window * (Looks.Now.PlayerLeft ? 0.5 : 0.38), 1000), 340, Math.Max(340, window - 420));
 
     private void ResizeSide(double? width)
     {
@@ -465,6 +465,36 @@ public sealed partial class KyPlayer : UserControl
             Volume.Wide = true;
             Volume.ShowSlider = true;
         }
+        if (Looks.Now.PlayerLeft) Left(compact);
+    }
+
+    /// <summary>The old app's stage: words at the left, what can be done with the song at their right, the volume over the whole width.</summary>
+    private void Left(bool compact)
+    {
+        TitleText.HorizontalAlignment = MetaRow.HorizontalAlignment = QualityText.HorizontalAlignment = HorizontalAlignment.Left;
+        TitleText.TextAlignment = TextAlignment.Left;
+        ShareButton.Visibility = Visibility.Collapsed;
+        Place(TitleText, 0, 0, 2);
+        Place(MetaRow, 1, 0, 2);
+        Place(ActionsRow, 0, 2, 1);
+        Grid.SetRowSpan(ActionsRow, 2);
+        ActionsRow.HorizontalAlignment = HorizontalAlignment.Right;
+        ActionsRow.VerticalAlignment = VerticalAlignment.Center;
+        ActionsRow.Margin = new Thickness(16, 0, 0, 0);
+        MetaRow.Margin = new Thickness(0, 6, 0, 0);
+        if (SideTabs.Parent is Border box) box.HorizontalAlignment = HorizontalAlignment.Left;
+        if (SideHeader.Children[0] is Border gap) gap.Visibility = Visibility.Collapsed;
+        if (compact)
+        {
+            PlayerTransport.Margin = new Thickness(0, 12, 0, 0);
+            Place(VolumeRow, 3, 0, 3);
+            VolumeRow.Margin = new Thickness(0, 8, 0, 0);
+        }
+        else QualityText.Margin = new Thickness(0, 8, 0, 0);
+        VolumeRow.HorizontalAlignment = HorizontalAlignment.Stretch;
+        VolumeRow.Width = double.NaN;
+        VolumeRow.MaxWidth = double.PositiveInfinity;
+        Volume.Wide = Volume.ShowSlider = true;
     }
 
     private static void Place(FrameworkElement element, int row, int column, int span)

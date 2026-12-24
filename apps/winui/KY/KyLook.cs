@@ -19,13 +19,15 @@ internal static class KyLook
     private static string? _asked;
 
     /// <summary>Keeps another look for the next start and offers that start; true when there is nothing to change now.</summary>
-    public static bool Later(Look look)
+    public static bool Later(Look look) => Later(Looks.Of(look));
+
+    public static bool Later(LookOf look)
     {
-        Theme.SaveLook(look);
+        Looks.Keep(look);
         if (_asked is not null) Session.Window.KyCloseNotice(_asked);
         _asked = null;
-        if (look == Theme.Current) return true;
-        _asked = $"Kopuz has its {(look == Look.Kopuz ? "Kopuz" : "Windows")} look when it opens again.";
+        if (ReferenceEquals(look, Looks.Now)) return true;
+        _asked = $"Kopuz has its {look.Name} look when it opens again.";
         Session.Notify(_asked, InfoBarSeverity.Informational, "Restart now", () =>
         {
             if (!KyUpdates.Restart()) Session.Window.QuitForUpdate();
@@ -33,11 +35,10 @@ internal static class KyLook
         return true;
     }
 
-    private const string IconFont = "ms-appx:///KY/KyIcons.ttf#KY Icons, Segoe Fluent Icons, Segoe MDL2 Assets";
     private static FontFamily? _icons;
 
-    /// <summary>Lucide's drawings, and Segoe's for a code that has none.</summary>
-    internal static FontFamily Icons => _icons ??= new FontFamily(IconFont);
+    /// <summary>The look's drawings, and Segoe's for a code that has none.</summary>
+    internal static FontFamily Icons => _icons ??= new FontFamily(Looks.Now.Icons);
 
     /// <summary>Before any control exists, so that what they look up is already ours.</summary>
     public static void Install()
@@ -57,23 +58,28 @@ internal static class KyLook
 
     private static void Resources(ResourceDictionary app)
     {
+        var look = Looks.Now;
         app["SymbolThemeFontFamily"] = Icons;
+        if (look.Font is { } font) Letters(app, font);
         // The app's own icon elements name no font and take no notice of that key; this style reaches them.
         var icon = new Style(typeof(FontIcon));
         icon.Setters.Add(new Setter(FontIcon.FontFamilyProperty, Icons));
         app[typeof(FontIcon)] = icon;
-        app["ControlCornerRadius"] = new CornerRadius(8);
-        app["OverlayCornerRadius"] = new CornerRadius(8);
+        app["ControlCornerRadius"] = new CornerRadius(look.Tonal ? 20 : 8);
+        app["OverlayCornerRadius"] = new CornerRadius(look.Tonal ? 16 : 8);
+        if (look.Tonal) app["KyWordsOuter"] = app["KyWordsInner"] = new CornerRadius(20);
+        if (look.Tonal) Implicit(app, typeof(HyperlinkButton), ("CornerRadius", "4"));
+        if (look.Thick && app.TryGetValue("ThickSlider", out var thick)) app["ThinSlider"] = thick;
         app["PagePadding"] = new Thickness(32, 0, 32, 0);
         app["CoverRadius"] = new CornerRadius(12);
         app["SmallCoverRadius"] = new CornerRadius(6);
         app["TextControlBorderThemeThicknessFocused"] = new Thickness(1);
 
-        if (app.TryGetValue("KySwitch", out var toggle)) app[typeof(ToggleSwitch)] = toggle;
-        Restyle(app, "PageTitle", ("FontSize", "30"), ("LineHeight", "40"));
+        if (app.TryGetValue(look.Words ? "KyWords" : "KySwitch", out var toggle)) app[typeof(ToggleSwitch)] = toggle;
+        Restyle(app, "PageTitle", ("FontSize", $"{look.Title}"), ("LineHeight", $"{look.Title + 10}"), ("FontWeight", look.TitleWeight.Weight == 400 ? "Normal" : "SemiBold"));
         Restyle(app, "SectionTitle", ("FontSize", "24"), ("LineHeight", "32"), ("FontWeight", "SemiBold"));
         Restyle(app, "Card", ("CornerRadius", "12"));
-        Restyle(app, "TrackListItem", ("Margin", "28,0,28,0"), ("Padding", "12,0,12,0"), ("CornerRadius", "8"));
+        Restyle(app, "TrackListItem", ("Margin", "28,0,28,0"), ("Padding", "12,0,12,0"), ("CornerRadius", "8"), ("MinHeight", $"{look.Row}"));
         Restyle(app, "PaneListItem", ("Margin", "8,0,8,0"), ("Padding", "8,0,8,0"), ("MinHeight", "60"), ("CornerRadius", "8"));
         Restyle(app, "TileItem", ("Margin", "0,0,24,24"), ("CornerRadius", "12"));
         Restyle(app, "TileRowItem", ("Margin", "0,0,0,4"), ("Padding", "12,0,12,0"), ("CornerRadius", "8"));
@@ -82,10 +88,22 @@ internal static class KyLook
         app["MenuFlyoutItemDoublePlaceholderThemeThickness"] = new Thickness(40, 0, 0, 0);
         foreach (var item in new[] { typeof(MenuFlyoutItem), typeof(ToggleMenuFlyoutItem), typeof(MenuFlyoutSubItem) }) Implicit(app, item, ("Margin", "-3,-2,-3,-2"));
         Implicit(app, typeof(MenuFlyoutSeparator), ("Padding", "-4,3,-4,4"));
-        Implicit(app, typeof(MenuFlyoutPresenter), ("Padding", "0,3,0,3"), ("CornerRadius", "6"));
+        Implicit(app, typeof(MenuFlyoutPresenter), ("Padding", "0,3,0,3"), ("CornerRadius", $"{look.Menu}"));
         // Quiet round icon buttons, the GPUI app's plain ones.
         Restyle(app, "SubtleButton", ("Foreground", "{ThemeResource TextFillColorSecondaryBrush}"), ("CornerRadius", "18"));
         Restyle(app, "SubtleToggle", ("Foreground", "{ThemeResource TextFillColorSecondaryBrush}"), ("CornerRadius", "18"));
+    }
+
+    /// <summary>The look's own letters, in every control and in each style of words, which name the system's by themselves.</summary>
+    private static void Letters(ResourceDictionary app, string font)
+    {
+        app["ContentControlThemeFontFamily"] = new FontFamily(font);
+        foreach (var words in new[] { "Base", "Caption", "Body", "BodyStrong", "Subtitle", "Title", "TitleLarge", "Display" }) Restyle(app, $"{words}TextBlockStyle", ("FontFamily", font));
+        foreach (var words in new[] { "PageTitle", "SectionTitle", "Secondary" }) Restyle(app, words, ("FontFamily", font));
+        Implicit(app, typeof(TextBlock), ("FontFamily", font));
+        // These name the system's font in their own styles.
+        foreach (var control in new[] { typeof(MenuFlyoutItem), typeof(ToggleMenuFlyoutItem), typeof(RadioMenuFlyoutItem), typeof(MenuFlyoutSubItem), typeof(ToolTip), typeof(ComboBoxItem), typeof(ContentDialog), typeof(InfoBar), typeof(CheckBox), typeof(RadioButton) })
+            Implicit(app, control, ("FontFamily", font));
     }
 
     /// <summary>A few setters over what every control of a type wears.</summary>
@@ -135,6 +153,16 @@ internal static class KyLook
         var accent = Palette.Parse(palette.Accent);
         var soft = Palette.Parse(palette.AccentSoft);
         var alt = Palette.Parse(palette.AccentAlt);
+        Color? tone = null;
+        if (Looks.Now.Tonal)
+        {
+            // Material's roles worked out of the same few colours: a lighter accent, and every surface with a breath of it.
+            static Color Mix(Color under, Color top, double share) => Color.FromArgb(255, (byte)Math.Round(under.R + (top.R - under.R) * share), (byte)Math.Round(under.G + (top.G - under.G) * share), (byte)Math.Round(under.B + (top.B - under.B) * share));
+            (accent, soft, alt) = (Mix(text, accent, .65), Mix(text, soft, .65), Mix(text, alt, .65));
+            tone = Mix(raised, accent, .24);
+            bg = Mix(raised, accent, .04);
+            raised = Mix(bg, text, .10);
+        }
         Color Reads(string token) => Theme.ReadableOn(Theme.ReadableOn(Palette.Parse(token), bg), raised);
         var muted = Reads(palette.TextMuted);
         var dim = Reads(palette.Surface);
@@ -161,6 +189,9 @@ internal static class KyLook
         Set(Over(Ground(.54), Ink(.025)), "KyCardOdd");
         Set(Ink(.65), "KyCaption");
         Set(muted, "KySwitchOff");
+        Set(raised, "KyRaised");
+        Set(tone ?? Over(raised, Color.FromArgb(41, accent.R, accent.G, accent.B)), "KyTone");
+        Set(Over(Ground(.62), Ink(.04)), "KyContainer");
         Set(Ink(.05), "KyFill", "KyHairline");
         Set(Ink(.10), "KyLit", "KyEdge");
         Set(Ink(.50), "KyFaint");
@@ -204,6 +235,18 @@ internal static class KyLook
         Set(alt, "AccentFillColorTertiaryBrush", "AccentButtonBackgroundPressed", "HyperlinkButtonForegroundPressed");
         Set(Color.FromArgb(0, 0, 0, 0), "ToggleButtonBackgroundChecked", "AccentButtonBorderBrush", "AccentButtonBorderBrushPointerOver", "AccentButtonBorderBrushPressed");
         Set(Ink(.10), "ToggleButtonBackgroundCheckedPointerOver", "ToggleButtonBackgroundCheckedPressed");
+        if (tone is not null)
+        {
+            Set(Over(Ground(.66), Ink(.07)), "KyBar");
+            Set(Ink(.07), "KyCard", "KyCardOdd");
+            Set(Ink(.10), "KyStrip");
+            Set(Ink(.18), "KyEdge");
+            Set(Ink(.45), "ComboBoxBorderBrush", "KyOutline");
+            Set(accent, "AccentFillColorDefaultBrush", "AccentButtonBackground", "ToggleSwitchFillOn", "ProgressBarForeground", "ProgressRingForegroundThemeBrush", "InfoBadgeBackground");
+            Set(bg, "ApplicationPageBackgroundThemeBrush", "SolidBackgroundFillColorBaseBrush");
+            Set(raised, "SolidBackgroundFillColorSecondaryBrush", "SolidBackgroundFillColorTertiaryBrush", "SolidBackgroundFillColorQuarternaryBrush", "AcrylicInAppFillColorDefaultBrush", "AcrylicBackgroundFillColorDefaultBrush");
+        }
+        else Set(Ink(.10), "KyOutline");
         // What sits on the accent is the page's own colour, wherever that reads.
         if (Theme.Contrast(bg, accent) >= 4.5)
             Set(bg, "TextOnAccentFillColorPrimaryBrush", "TextOnAccentFillColorSecondaryBrush", "AccentButtonForeground", "AccentButtonForegroundPointerOver", "AccentButtonForegroundPressed");

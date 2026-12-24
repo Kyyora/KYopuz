@@ -28,9 +28,9 @@ internal static partial class Graft
         layout.Children.Add(line);
         list.Padding = new Thickness(8, 0, 8, 0);
 
-        var keys = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 16, VerticalAlignment = VerticalAlignment.Center };
+        var keys = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Looks.Now.Font is null ? 16 : 10, VerticalAlignment = VerticalAlignment.Center };
         foreach (var (names, does) in new (string[] Names, string Does)[] { (["Up", "Down"], "Move"), (["Enter"], "Open"), (["Esc"], "Close") }) keys.Children.Add(Key(does, names));
-        var narrows = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+        var narrows = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Looks.Now.Font is null ? 12 : 8, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
         foreach (var (name, does) in new[] { (">", "Commands"), ("@", "Artists"), ("#", "Albums"), (":", "Playlists") }) narrows.Children.Add(Key(does, name));
         foot.Child = new Grid { Height = 35, Padding = new Thickness(16, 0, 16, 0), Children = { keys, narrows } };
         panel.SizeChanged += (_, args) => narrows.Visibility = args.NewSize.Width < 560 ? Visibility.Collapsed : Visibility.Visible;
