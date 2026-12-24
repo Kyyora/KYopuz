@@ -54,7 +54,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 60
     outputs:
-      ok: ${{ steps.build.outputs.ok }}
+      ok: ${{ steps.build.outputs.ok == 'true' && steps.install.outcome == 'success' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with: { fetch-depth: 0, filter: 'blob:none', persist-credentials: false }
@@ -79,6 +79,9 @@ jobs:
           "ok=$(($code -eq 0).ToString().ToLower())" >> $env:GITHUB_OUTPUT
           if (Test-Path D:\out\failed.txt) { "::error::$((Get-Content D:\out\failed.txt -TotalCount 1))" }
           exit $code
+      - name: install it, update it, go back, remove it
+        id: install
+        run: ./kyopuz/build/installtest.ps1 -Out D:\out -Start
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -88,7 +91,7 @@ jobs:
             !D:\out\*.zip
             !D:\out\*.exe
           retention-days: 14
-      - if: steps.build.outputs.ok == 'true'
+      - if: steps.install.outcome == 'success'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ${{ inputs.name }}
