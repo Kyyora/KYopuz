@@ -90,7 +90,7 @@ async fn serve(opts: &LyricsOpts) -> Result<()> {
     });
 
     let pipe = grpc::resolve_pipe(Some(&opts.socket))?;
-    let api = grpc::Client::connect(&pipe, &allowed_pids(opts.pid))
+    let api = grpc::Client::connect(&pipe, &allowed_pids(opts.pid, &app))
         .await
         .context("connect to the Kopuz API")?;
 
@@ -202,11 +202,23 @@ async fn find_page(port_files: &[PathBuf], title: &str) -> Result<String> {
     }
 }
 
-/// Who may own the pipe: the app and what it started, the service it was pointed at (`KOPUZD`), or any
-/// other service of the same library, which the app found running already.
-fn allowed_pids(pid: u32) -> Vec<u32> {
+/// Who may own the pipe: the app and what it started, the service beside it or the one it was pointed at
+/// (`KOPUZD`), or any other service of the same library, which the app found running already.
+fn allowed_pids(pid: u32, app: &Path) -> Vec<u32> {
+    let known: Vec<String> = [Some(app.with_file_name("kopuzd.exe")), std::env::var_os("KOPUZD").map(PathBuf::from)]
+        .iter()
+        .flatten()
+        .map(|p| versions::norm_path(p))
+        .collect();
     let mut pids = win::tree(pid);
     pids.extend(versions::services());
+    pids.extend(
+        win::processes()
+            .iter()
+            .filter(|p| p.exe.eq_ignore_ascii_case("kopuzd.exe"))
+            .filter(|p| win::exe_path(p.pid).is_some_and(|e| known.contains(&versions::norm_path(Path::new(&e)))))
+            .map(|p| p.pid),
+    );
     pids
 }
 

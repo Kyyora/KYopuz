@@ -128,7 +128,7 @@ pub fn root() -> Result<PathBuf> {
     Ok(PathBuf::from(local).join("KYopuz"))
 }
 
-fn norm_path(p: &Path) -> String {
+pub fn norm_path(p: &Path) -> String {
     let s = p.to_string_lossy().replace('/', "\\");
     let s = s.strip_prefix("\\\\?\\").unwrap_or(&s);
     s.trim_end_matches('\\').to_ascii_lowercase()
@@ -536,6 +536,16 @@ fn choose_at(
 ) -> Result<Option<App>> {
     let mut st = state(root);
     st.notice = None;
+    // Nothing chosen, or its folder is gone: the newest that is here and can read the library.
+    if st.current.as_deref().and_then(|c| app(root, c)).is_none() {
+        let here = installed(root);
+        let fits = |a: &&App| !st.failed.contains(&a.id) && lib_schema.is_none_or(|s| s <= a.info.schema);
+        if let Some(id) = here.iter().find(fits).map(|a| a.id.clone()) {
+            st.previous = st.previous.filter(|p| *p != id);
+            st.current = Some(id);
+            st.tries = 0;
+        }
+    }
     let current = st.current.clone();
     if window_came_up_last_time {
         if let Some(cur) = &current
@@ -1002,6 +1012,23 @@ mod tests {
         zip.start_file("kopuzd.exe", opts).unwrap();
         zip.write_all(b"daemon").unwrap();
         zip.finish().unwrap().into_inner()
+    }
+
+    #[test]
+    fn a_lost_choice_is_made_again() {
+        let root = tdir("choose-lost");
+        let home = root.join("home");
+        write_app(&root, V1, 10);
+        write_app(&root, V2, 10);
+        activate(&root, V2, None).unwrap();
+        let start = |schema| choose_at(&root, false, &home, schema, &|| false, at(100)).unwrap().map(|a| a.id);
+        fs::remove_file(root.join(STATE_FILE)).unwrap();
+        assert_eq!(start(Some(10)).as_deref(), Some(V2));
+        fs::remove_dir_all(root.join(APP_DIR).join(V2)).unwrap();
+        assert_eq!(start(Some(10)).as_deref(), Some(V1));
+        fs::write(root.join(STATE_FILE), "not json").unwrap();
+        assert_eq!(start(Some(11)), None, "a library too new for it stays as it is");
+        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]
@@ -1528,9 +1555,9 @@ mod tests {
     #[test]
     fn the_library_is_shared_with_the_nightly_and_the_app_before_this_one() {
         let shares = |p: &str| shares_library(p, r"c:\l\kyopuz", r"c:\l\programs");
-        assert!(shares(r"c:\l\kyopuzpp.0.0+1.3.0\kopuz.exe"));
+        assert!(shares(r"c:\l\kyopuz\app\1.0.0+1.3.0\kopuz.exe"));
         assert!(shares(r"c:\l\programs\kopuz winui nightly\kopuzd.exe"));
-        assert!(shares(r"c:\l\programs\kopuz winui kyopuzpp61223.7\kopuz.exe"));
+        assert!(shares(r"c:\l\programs\kopuz winui kyopuz\app\20261223.7\kopuz.exe"));
         assert!(!shares(r"c:\l\programs\kopuz\kopuz.exe"));
         assert!(!shares(r"c:\l\kyopuz2\kopuz.exe"));
     }
