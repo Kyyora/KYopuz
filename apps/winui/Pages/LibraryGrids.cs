@@ -35,7 +35,7 @@ public sealed partial class AlbumsPage : GridPage
                 3 => AlbumOrderField.RecentlyAdded,
                 _ => AlbumOrderField.Title,
             },
-            Descending = Order is 2 or 3,
+            Descending = KY.KySort.Down(this, Order, Order is 2 or 3),
         });
         Feed<Tile>? feed = null;
         feed = new Feed<Tile>(async (offset, cancel) =>
@@ -79,7 +79,7 @@ public sealed partial class ArtistsPage : GridPage
                 2 => ArtistOrderField.AlbumCount,
                 _ => ArtistOrderField.Name,
             },
-            Descending = Order is 1 or 2,
+            Descending = KY.KySort.Down(this, Order, Order is 1 or 2),
         });
         Feed<Tile>? feed = null;
         feed = new Feed<Tile>(async (offset, cancel) =>

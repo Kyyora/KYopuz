@@ -551,7 +551,9 @@
                             </VisualStateGroup>
                             <VisualStateGroup x:Name="ToggleStates">
                                 <VisualStateGroup.Transitions>
-                                    <VisualTransition GeneratedDuration="0:0:0.15" />
+                                    <VisualTransition From="Off" To="On" GeneratedDuration="0:0:0.15" />
+                                    <VisualTransition From="On" To="Off" GeneratedDuration="0:0:0.15" />
+                                    <VisualTransition From="Dragging" GeneratedDuration="0:0:0.15" />
                                 </VisualStateGroup.Transitions>
                                 <VisualState x:Name="Dragging" />
                                 <VisualState x:Name="Off">
@@ -612,6 +614,19 @@
                                 </VisualState>
                             </VisualStateGroup>
                             <VisualStateGroup x:Name="ToggleStates">
+                                <!-- Only a change from one word to the other moves; a switch that has just come up stands where it belongs. -->
+                                <VisualStateGroup.Transitions>
+                                    <VisualTransition From="Off" To="On" GeneratedDuration="0">
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="LitMove" Storyboard.TargetProperty="X" From="92" To="0" Duration="0:0:0.2" />
+                                        </Storyboard>
+                                    </VisualTransition>
+                                    <VisualTransition From="On" To="Off" GeneratedDuration="0">
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="LitMove" Storyboard.TargetProperty="X" From="0" To="92" Duration="0:0:0.2" />
+                                        </Storyboard>
+                                    </VisualTransition>
+                                </VisualStateGroup.Transitions>
                                 <VisualState x:Name="Dragging" />
                                 <VisualState x:Name="Off">
                                     <VisualState.Setters>
@@ -620,7 +635,7 @@
                                         <Setter Target="OffWord.Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}" />
                                     </VisualState.Setters>
                                     <Storyboard>
-                                        <DoubleAnimation Storyboard.TargetName="LitMove" Storyboard.TargetProperty="X" To="92" Duration="0:0:0.2" />
+                                        <DoubleAnimation Storyboard.TargetName="LitMove" Storyboard.TargetProperty="X" To="92" Duration="0" />
                                     </Storyboard>
                                 </VisualState>
                                 <VisualState x:Name="On">
@@ -630,7 +645,7 @@
                                         <Setter Target="OffWord.Foreground" Value="{ThemeResource TextFillColorTertiaryBrush}" />
                                     </VisualState.Setters>
                                     <Storyboard>
-                                        <DoubleAnimation Storyboard.TargetName="LitMove" Storyboard.TargetProperty="X" To="0" Duration="0:0:0.2" />
+                                        <DoubleAnimation Storyboard.TargetName="LitMove" Storyboard.TargetProperty="X" To="0" Duration="0" />
                                     </Storyboard>
                                 </VisualState>
                             </VisualStateGroup>

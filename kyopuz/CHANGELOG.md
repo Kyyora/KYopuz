@@ -5,9 +5,19 @@ releases show these lines as they stand here. What is new in Kopuz itself is add
 
 ## 1.0.0-beta.2
 
+### New
+- **Shuffle on the Songs page mixes the list itself**, and it plays in the order you see
+- **Every sort goes both ways**: newest or oldest first, A to Z or Z to A
+
 ### Better
+- **A new look is there in about a second**, and the music plays on
 - **Settings open about twice as fast**
 - **Long lists stay where you are** while Kopuz checks your songs at the start, instead of jumping back to the top
+
+### Fixed
+- **No more short loud burst** when a song goes on after you paused it and turned the volume down
+- Switches that are off stand still when you open a settings tab
+- Every music source has its icon, and its circle stays green or red whatever the colours around it. Song lengths, the play circle and its hint are no longer cut off
 
 ## 1.0.0-beta.1
 

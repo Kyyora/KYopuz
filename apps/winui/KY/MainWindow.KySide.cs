@@ -190,8 +190,8 @@ public sealed partial class MainWindow
         old.Children.Clear();
         SourceButton.Content = null;
         var glyph = new FontIcon { FontSize = 15 };
-        Graft.Paint(glyph, (IconElement.ForegroundProperty, "Foreground", "AccentTextFillColorPrimaryBrush"));
-        void Kind() => glyph.Glyph = Session.Capabilities.ScanFolders ? "\uE8B7" : "\uE753";
+        Graft.Paint(glyph, (IconElement.ForegroundProperty, "Foreground", "TextFillColorPrimaryBrush"));
+        void Kind() => glyph.Glyph = KySource.Glyph(Session.Source);
         Session.SourceChanged += Kind;
         Kind();
         var arrow = new FontIcon { Glyph = "\uE70D", FontSize = 10 };

@@ -121,6 +121,7 @@ public sealed partial class MainWindow
             // Do not immediately re-prompt log collection right after the user saw or skipped Privacy step.
             _logConsentChecked = true;
             Nav.Focus(FocusState.Programmatic);
+            KY.KyLook.Settle();
         }, revisit);
         Grid.SetRow(_firstRun, 1);
         Grid.SetRowSpan(_firstRun, Math.Max(1, Root.RowDefinitions.Count - 1));

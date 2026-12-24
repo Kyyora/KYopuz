@@ -53,6 +53,8 @@ namespace Kopuz.KY.Lyrics
             // The Updates page asks the same program.
             AppContext.SetData("KYOPUZ_PROGRAM", settings.Program);
             AppContext.SetData("KYOPUZ_HOME", settings.Home);
+            // For the window another look opens.
+            AppContext.SetData("KYOPUZ_DATA", settings.Data);
             return settings.Program is { Length: > 0 } && settings.Home is { Length: > 0 } && settings.Data is { Length: > 0 } ? settings : null;
         }
     }

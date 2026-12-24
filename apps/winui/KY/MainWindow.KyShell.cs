@@ -162,6 +162,12 @@ public sealed partial class MainWindow
             source.Children.Remove(StatusDot);
             source.Children.Insert(1, StatusDot);
             StatusDot.Width = StatusDot.Height = 6;
+            var sign = new FontIcon { FontSize = 14 };
+            Graft.Paint(sign, (IconElement.ForegroundProperty, "Foreground", "TextFillColorPrimaryBrush"));
+            source.Children.Insert(0, sign);
+            void Kind() => sign.Glyph = KySource.Glyph(Session.Source);
+            Session.SourceChanged += Kind;
+            Kind();
             SourceText.FontSize = 14;
             SourceText.FontWeight = FontWeights.SemiBold;
         }
@@ -278,6 +284,16 @@ public sealed partial class MainWindow
 
     /// <summary>What the page that shows was opened with.</summary>
     internal object? KyParameter => CurrentParameter;
+
+    /// <summary>The words are in their language, so the window can be looked at.</summary>
+    internal bool KyShown => Root.Opacity >= 1;
+
+    /// <summary>Writes down where the window is, for the one that opens in its place.</summary>
+    internal void KyKeepPlace()
+    {
+        ExitMiniPlayerIfOpen();
+        SaveWindowBounds();
+    }
 
     /// <summary>Marks the row of the playlist whose page is open; a tile has no other field to say it with.</summary>
     private const string KyOpenPlaylist = "ky-open";

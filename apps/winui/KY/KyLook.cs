@@ -13,12 +13,12 @@ namespace Kopuz.KY;
 /// </summary>
 internal static class KyLook
 {
-    /// <summary>Settled when the app starts: controls are built once for one look, so changing it takes a restart.</summary>
+    /// <summary>Settled when the app starts: controls are built once for one look, so another one comes with a window of its own.</summary>
     public static bool On { get; } = Theme.Current == Look.Kopuz;
 
     private static string? _asked;
 
-    /// <summary>Keeps another look for the next start and offers that start; true when there is nothing to change now.</summary>
+    /// <summary>Keeps another look and has it take over; true when the app itself has nothing left to change.</summary>
     public static bool Later(Look look) => Later(Looks.Of(look));
 
     public static bool Later(LookOf look)
@@ -27,12 +27,25 @@ internal static class KyLook
         if (_asked is not null) Session.Window.KyCloseNotice(_asked);
         _asked = null;
         if (ReferenceEquals(look, Looks.Now)) return true;
-        _asked = $"Kopuz has its {look.Name} look when it opens again.";
+        // Setup would start over in the new window; it takes over when that is done.
+        if (!Session.Window.IsFirstRunOpen) Settle();
+        return true;
+    }
+
+    /// <summary>Lets the chosen look take over, when it is not the one that shows.</summary>
+    internal static void Settle()
+    {
+        if (!ReferenceEquals(Looks.Next, Looks.Now) && !KyHand.Over()) Ask();
+    }
+
+    /// <summary>The look could not take over by itself: it shows when the app starts again.</summary>
+    internal static void Ask()
+    {
+        _asked = $"Kopuz has its {Looks.Next.Name} look when it opens again.";
         Session.Notify(_asked, InfoBarSeverity.Informational, "Restart now", () =>
         {
             if (!KyUpdates.Restart()) Session.Window.QuitForUpdate();
         }, persistent: true);
-        return true;
     }
 
     private static FontFamily? _icons;
@@ -86,7 +99,7 @@ internal static class KyLook
         // Menus as tight as the GPUI app's: 28 to an item, the words close to their icon.
         app["MenuFlyoutItemPlaceholderThemeThickness"] = new Thickness(20, 0, 0, 0);
         app["MenuFlyoutItemDoublePlaceholderThemeThickness"] = new Thickness(40, 0, 0, 0);
-        foreach (var item in new[] { typeof(MenuFlyoutItem), typeof(ToggleMenuFlyoutItem), typeof(MenuFlyoutSubItem) }) Implicit(app, item, ("Margin", "-3,-2,-3,-2"));
+        foreach (var item in new[] { typeof(MenuFlyoutItem), typeof(ToggleMenuFlyoutItem), typeof(RadioMenuFlyoutItem), typeof(MenuFlyoutSubItem) }) Implicit(app, item, ("Margin", "-3,-2,-3,-2"));
         Implicit(app, typeof(MenuFlyoutSeparator), ("Padding", "-4,3,-4,4"));
         Implicit(app, typeof(MenuFlyoutPresenter), ("Padding", "0,3,0,3"), ("CornerRadius", $"{look.Menu}"));
         // Quiet round icon buttons, the GPUI app's plain ones.

@@ -241,6 +241,7 @@ public class GridPage : KopuzPage
             _sortMenu.Items.Add(item);
         }
         if (orders.Length > 0) _sortLabel.Text = $"{WireText.T("Sort:")} {WireText.T(orders[Math.Clamp(_order, 0, orders.Length - 1)])}";
+        KY.KySort.Page(this, _sortMenu, _sortLabel, orders, _order, Reload);
     }
 
     protected void AddCommand(string label, string glyph, Action action, bool accent = false)

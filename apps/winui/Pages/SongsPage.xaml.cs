@@ -163,17 +163,14 @@ public sealed partial class SongsPage : KopuzPage
         TrackSet? set = null;
         feed = new Feed<TrackItem>(async (offset, cancel) =>
         {
-            var page = await Session.Daemon.Api.GetTracksAsync(new TracksRequest
-            {
-                Filter = filter, Page = new Page { Offset = offset, Limit = PageSize },
-            }, cancellationToken: cancel);
+            var page = await KyRead(filter, offset, cancel);
             feed!.Total = page.Total;
             var items = page.Items.Select((track, index) => new TrackItem(track, set!, (int)offset + index)).ToList();
             return (items, offset + (uint)items.Count < page.Total);
         }, token);
         _feed = feed;
         Own(feed);
-        set = Track(new TrackSet(TrackColumns.Library, () => new QueueContext { Filter = filter }, feed));
+        set = Track(new TrackSet(TrackColumns.Library, () => KyQueue(filter), feed));
         _set = set;
         List.Footer = FeedFooter(feed);
         feed.PageLoaded += () =>
@@ -304,7 +301,7 @@ public sealed partial class SongsPage : KopuzPage
 
     private void SetSort(TrackSort sort, bool reverse, bool duration)
     {
-        if (_sort == sort && _reverse == reverse && _durationSort == duration) return;
+        if (!KyUnshuffle() && _sort == sort && _reverse == reverse && _durationSort == duration) return;
         _sort = sort;
         _reverse = reverse;
         _durationSort = duration;
@@ -340,13 +337,14 @@ public sealed partial class SongsPage : KopuzPage
             TrackSort.Album => "Album",
             _ => null,
         }, _reverse);
+        KySortLabel(label);
     }
 
     // ---- Playing and selection ----
 
     private void OnPlayAll(object sender, RoutedEventArgs args) => _set?.Play();
 
-    private void OnShuffleAll(object sender, RoutedEventArgs args) => _set?.Play(shuffle: true);
+    private void OnShuffleAll(object sender, RoutedEventArgs args) => KyShuffle();
 
     private IReadOnlyList<TrackItem> Selected() => List.SelectedItems.OfType<TrackItem>().OrderBy(item => item.Index).ToList();
 

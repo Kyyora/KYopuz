@@ -204,7 +204,7 @@ internal static class Looks
         var title = new TextBlock { Text = WireText.T("Look"), FontWeight = FontWeights.SemiBold };
         var about = new TextBlock
         {
-            Text = WireText.T("How the whole app is laid out. The colours are a choice of their own, and a new look shows after a restart."), TextWrapping = TextWrapping.Wrap,
+            Text = WireText.T("How the whole app is laid out. The colours are a choice of their own. A new look takes a second to show, and the music plays on."), TextWrapping = TextWrapping.Wrap,
             Style = Application.Current.Resources["CaptionTextBlockStyle"] as Style, Foreground = Theme.Brush("TextFillColorSecondaryBrush"),
         };
         return new Border

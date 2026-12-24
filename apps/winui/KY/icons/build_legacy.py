@@ -95,6 +95,8 @@ def collect(stem, family, weights, alphabets, target):
             merged = Merger(Merging(drop_tables=[])).merge(parts)
             file = Path(folder) / f"{weight}.ttf"; merged.save(file); made = TTFont(file)
             made["OS/2"].usWeightClass = weight
+            # Letters of 600 add up to whole pixels at 125 %, and Windows then finds its own box a hair too narrow and drops the last one.
+            if family == "KY Mono": made["hmtx"].metrics = {name: (width - 1 if width else 0, left) for name, (width, left) in made["hmtx"].metrics.items()}
             rename(made, family, weight); whole.fonts.append(made)
         whole.save(here / target)
     print(target, len(whole.fonts), "weights,", (here / target).stat().st_size, "bytes")

@@ -162,7 +162,7 @@ public sealed partial class MainWindow : Window
 
         UpdateConnection();
         UpdatePlaylists();
-        Navigate(typeof(HomePage));
+        if (!KY.KyHand.Begin(this)) Navigate(typeof(HomePage));
         Daemon.Start();
         _ = RevealIfOfflineAsync();
     }
@@ -1043,11 +1043,7 @@ public sealed partial class MainWindow : Window
         SourceText.Text = label;
         var spoken = offline ? $"{WireText.T("Source")}: {label} ({WireText.T("Offline")})" : $"{WireText.T("Source")}: {label}";
         AutomationProperties.SetName(SourceButton, spoken);
-        StatusDot.Fill = global::Kopuz.Theme.Brush(
-            !Daemon.Connected ? "SystemFillColorCautionBrush"
-            : source?.State == SourceState.AuthExpired ? "SystemFillColorCriticalBrush"
-            : offline ? "SystemFillColorCautionBrush"
-            : "SystemFillColorSuccessBrush");
+        StatusDot.Fill = KY.KySource.Dot(Daemon.Connected, source, offline);
         OfflineBadge.Visibility = offline ? Visibility.Visible : Visibility.Collapsed;
         var showDiscover = Session.Capabilities.Discover || Session.Capabilities.CompletePlayHistory;
         DiscoverItem.Visibility = showDiscover ? Visibility.Visible : Visibility.Collapsed;
@@ -1073,7 +1069,7 @@ public sealed partial class MainWindow : Window
                 : "";
             var item = new RadioMenuFlyoutItem
             {
-                Text = source.Name + suffix, GroupName = "sources", IsChecked = source.Active, Tag = "data",
+                Text = source.Name + suffix, GroupName = "sources", IsChecked = source.Active, Tag = "data", Icon = KY.KySource.Icon(source),
             };
             item.Click += (_, _) =>
             {
@@ -1087,6 +1083,7 @@ public sealed partial class MainWindow : Window
         offlineItem.Click += (_, _) => _ = SetOfflineAsync(offlineItem.IsChecked);
         SourceMenu.Items.Add(offlineItem);
         Actions.Add(SourceMenu, "Manage sources", "\uE8F1", () => Navigate(typeof(SourcesPage)));
+        KY.KySource.Align(SourceMenu);
         UiText.Apply(SourceMenu);
     }
 

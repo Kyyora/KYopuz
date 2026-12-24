@@ -283,6 +283,8 @@ internal static partial class Graft
         Round(heart, 28, 14, "RoundToggle");
         Column(heart, 4, HorizontalAlignment.Left, new Thickness(-8, 0, 0, 0));
         Column(Part<FrameworkElement>(row, "DurationText"), 4, HorizontalAlignment.Right);
+        // The number's column is narrower than the round play button that takes its place under the pointer.
+        if (root.Children.OfType<Grid>().FirstOrDefault() is { } first) first.Margin = new Thickness(-8, 0, -8, 0);
         var more = Part<Button>(row, "MoreButton");
         Round(more, 32, 16, "RoundSoftButton");
         Column(more, 5, HorizontalAlignment.Center);
