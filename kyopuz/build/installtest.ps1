@@ -39,14 +39,17 @@ function Test-That([string]$What, [bool]$Good, $Seen = '') { if ($Good) { "ok   
 function Invoke-KY([string[]]$Say) {
     $how = [Diagnostics.ProcessStartInfo]::new("$root\KYopuz.exe"); foreach ($w in $Say) { $how.ArgumentList.Add($w) }
     $how.UseShellExecute = $false; $how.CreateNoWindow = $true; $how.RedirectStandardOutput = $how.RedirectStandardError = $true
-    $p = [Diagnostics.Process]::Start($how); $wrong = $p.StandardError.ReadToEndAsync(); $said = $p.StandardOutput.ReadToEnd(); $p.WaitForExit()
-    $script:code = $p.ExitCode; $script:err = $wrong.Result.Trim(); $said
+    $p = [Diagnostics.Process]::Start($how); $wrong = $p.StandardError.ReadToEndAsync(); $said = $p.StandardOutput.ReadToEndAsync()
+    if (-not $p.WaitForExit(180000)) { $p.Kill(); throw "KYopuz $Say did not end" }
+    $script:code = $p.ExitCode; $script:err = $wrong.Result.Trim(); $said.Result
 }
 function Get-Current { (Get-Content "$root\app.json" -Raw | ConvertFrom-Json).current }
 function Stop-All { Get-Process Kopuz, kopuzd, KYopuz -ErrorAction Ignore | Where-Object { $_.Path -like "$box\*" } | Stop-Process -Force -ErrorAction Ignore; Start-Sleep 1 }
-# Opens it from its icon's program and waits until its window is there.
+# What the icon does. Nobody listens to it: the app it opens would hold the line for as long as it runs.
+function Start-KY { if (-not (Start-Process "$root\KYopuz.exe" -PassThru).WaitForExit(60000)) { throw 'KYopuz did not end after opening the app' } }
+# Opens it and waits until its window is there.
 function Open-App {
-    Invoke-KY | Out-Null
+    Start-KY
     foreach ($i in 1..120) { if (-not (Test-Path "$box\home\app\starting")) { return $true }; Start-Sleep -Milliseconds 500 }
     $false
 }
@@ -83,7 +86,7 @@ try {
         $dead = Add-Release '9.2.0' $real.kopuz -Broken
         Invoke-KY 'update', '--id', $dead | Out-Null
         Test-That 'a version that cannot open is there' ((Get-Current) -eq $dead) (Get-Current)
-        foreach ($i in 1..3) { if ((Get-Current) -eq $dead) { Invoke-KY | Out-Null; Start-Sleep 3 } }
+        foreach ($i in 1..3) { if ((Get-Current) -eq $dead) { Start-KY; Start-Sleep 3 } }
         foreach ($i in 1..120) { if (-not (Test-Path "$box\home\app\starting")) { break }; Start-Sleep -Milliseconds 500 }
         Test-That 'it is taken back by itself, and the one before opens' ((Get-Current) -eq $newOurs -and -not (Test-Path "$box\home\app\starting")) (Get-Current)
         Stop-All

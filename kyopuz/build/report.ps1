@@ -13,7 +13,7 @@ $what = if (Test-Path $Why) { (Get-Content $Why -Raw).Trim() } else { $Why }
 if ($what.Length -gt 40000) { $what = $what.Substring(0, 40000) + "`n…cut" }
 $fence = '~~~~~~'
 $body = @"
-Kopuz $name changed something KYopuz builds on, so the robot could not put the two together by itself.
+Kopuz $name changed something KYopuz builds on, so the two could not be put together automatically.
 **Nobody has to hurry:** everyone keeps the version they have. $(if ($EngineOut) { 'The new music engine of this Kopuz is out already; only the app around it waits.' })
 
 <details><summary>What went wrong</summary>
