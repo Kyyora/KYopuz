@@ -15,7 +15,7 @@ namespace Kopuz.KY;
 /// </summary>
 internal static partial class Graft
 {
-    private static readonly Dictionary<(string Type, Style? Base, string Setters), Style> Worn = new();
+    private static readonly Dictionary<(string Type, Style? Base, string Setters), Style> Closet = new();
     private static readonly HashSet<string> Failed = [];
     private static readonly SolidColorBrush Clear = new(Microsoft.UI.Colors.Transparent);
 
@@ -81,13 +81,17 @@ internal static partial class Graft
     private static Style Dress(string type, Style? under, params (DependencyProperty Property, string Name, string Brush)[] paints)
     {
         var setters = string.Concat(paints.Select(paint => $"<Setter Property=\"{paint.Name}\" Value=\"{{ThemeResource {paint.Brush}}}\" />"));
-        if (Worn.TryGetValue((type, under, setters), out var style)) return style;
+        if (Closet.TryGetValue((type, under, setters), out var style)) return style;
         // A style of its own takes an icon out of the reach of the one that names the font.
-        if (type == nameof(FontIcon) && under is null) under = Application.Current.Resources.TryGetValue(typeof(FontIcon), out var icons) ? icons as Style : null;
+        if (type is nameof(FontIcon) or nameof(TextBlock) && under is null)
+            under = Application.Current.Resources.TryGetValue(type == nameof(FontIcon) ? typeof(FontIcon) : typeof(TextBlock), out var usual) ? usual as Style : null;
         style = (Style)XamlReader.Load($"<Style xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" TargetType=\"{type}\">{setters}</Style>");
         if (under is not null) style.BasedOn = under;
-        return Worn[(type, under, setters)] = style;
+        return Closet[(type, under, setters)] = style;
     }
+
+    /// <summary>One of our styles with a few of its brushes named anew.</summary>
+    public static Style Worn(string type, string under, params (string Name, string Brush)[] paints) => Dress(type, Look(under), [.. paints.Select(paint => (Control.BackgroundProperty, paint.Name, paint.Brush))]);
 
     /// <summary>What names no colour of its own takes it from here; the system's own white stands for it otherwise.</summary>
     public static void Words(Control? holder)
@@ -283,7 +287,8 @@ internal static partial class Graft
         Round(more, 32, 16, "RoundSoftButton");
         Column(more, 5, HorizontalAlignment.Center);
 
-        title.FontWeight = FontWeights.SemiBold;
+        title.FontWeight = Looks.Now.RowWeight;
+        if (Looks.Now.RowCorner != 6) cover.CornerRadius = new CornerRadius(Looks.Now.RowCorner);
         Letter(Part<TextBlock>(row, "IndexText"), 12);
         var length = Part<TextBlock>(row, "DurationText");
         Letter(length, 12);
@@ -550,7 +555,7 @@ internal static partial class Graft
             // The first row of a page leads it, a size up from the ones below.
             shelf.DataContextChanged += (_, args) =>
             {
-                var leads = args.NewValue is ShelfModel { Tag: "for_you" } or ShelfModel { Title: "Jump back in" };
+                var leads = Looks.Now.Nav != LookNav.List && args.NewValue is ShelfModel { Tag: "for_you" } or ShelfModel { Title: "Jump back in" };
                 header.FontSize = leads ? 30 : 24;
                 header.LineHeight = leads ? 40 : 32;
                 header.Margin = new Thickness(0, leads ? 9 : 5, 0, 0);

@@ -259,9 +259,7 @@ public sealed partial class MainWindow
             {
                 Id = $"source:{source.Id}", Subtitle = WireText.T("Source"),
             };
-        yield return _look == Look.Kopuz
-            ? new("Use the Windows layout", "\uE771", () => Look = Look.Windows) { Id = "look" }
-            : new("Use the Kopuz layout", "\uE771", () => Look = Look.Kopuz) { Id = "look" };
+        foreach (var look in KY.Looks.Commands()) yield return look;
         if (_look == Look.Windows)
         {
             if (_theme != ElementTheme.Light) yield return new("Use light theme", "\uE706", () => Theme = ElementTheme.Light) { Id = "theme-light" };

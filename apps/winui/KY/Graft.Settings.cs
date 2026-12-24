@@ -108,7 +108,7 @@ internal static partial class Graft
             title.Margin = new Thickness(0);
             var arrow = new FontIcon { FontSize = 12, HorizontalAlignment = HorizontalAlignment.Right };
             Paint(arrow, (IconElement.ForegroundProperty, "Foreground", "KyCaption"));
-            var name = new TextBlock { Text = title.Text, FontSize = 12, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+            var name = new TextBlock { Text = Looks.Now.Capitals ? title.Text.ToUpper(System.Globalization.CultureInfo.CurrentCulture) : title.Text, FontSize = 12, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
             Ink(name, "KyCaption");
             var head = new SectionHead(arrow, title.Text);
             var frame = new Border { Height = 40, Tag = head, BackgroundSizing = BackgroundSizing.OuterBorderEdge };

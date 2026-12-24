@@ -79,7 +79,7 @@ internal static partial class Graft
         {
             var child = VisualTreeHelper.GetChild(root, index);
             if (child is ItemsStackPanel or ItemsWrapGrid or ItemsRepeater or Controls.Shelf or SelectorItem) continue;
-            if (child is TextBlock block && ReferenceEquals(block.Style, title)) Letter(block, 30, FontWeights.SemiBold, 36);
+            if (child is TextBlock block && ReferenceEquals(block.Style, title)) Letter(block, Looks.Now.Title, FontWeights.SemiBold, 36);
             Titles(child);
         }
     }
@@ -400,6 +400,7 @@ internal static partial class Graft
             Pill(customize, 24, 14, 12, 13, 8);
             customize.VerticalAlignment = VerticalAlignment.Top;
         }
+        if (Looks.Now.HomeTitle > 0) Homed(page, list);
         if (list.Header is StackPanel head)
         {
             head.Spacing = 48;
@@ -412,6 +413,35 @@ internal static partial class Graft
             list.ItemContainerStyle = apart;
         }
         hand.Spread += width => list.Padding = new Thickness(Beside(width), 32, Beside(width), 32);
+    }
+
+    /// <summary>"Home" in the old app's heaviest letters, and what changes the page as a small pill at its right.</summary>
+    private static void Homed(HomePage page, ListView list)
+    {
+        if (list.Header is not StackPanel head) return;
+        var title = new TextBlock { Text = WireText.T("Home"), FontSize = Looks.Now.HomeTitle, FontWeight = FontWeights.ExtraBold, LineHeight = 40, VerticalAlignment = VerticalAlignment.Center };
+        AutomationProperties.SetHeadingLevel(title, AutomationHeadingLevel.Level1);
+        var top = new Grid { Margin = new Thickness(32, 0, 32, 0), Children = { title } };
+        if (Part<Button>(page, "CustomizeButton") is { } customize)
+        {
+            // Its line held the greeting as well, and is empty without them.
+            if (head.Children.FirstOrDefault(child => Holder(child, customize) is not null) is { } line)
+            {
+                Free(line, customize);
+                head.Children.Remove(line);
+            }
+            if ((customize.Content as StackPanel)?.Children.OfType<FontIcon>().FirstOrDefault() is { } sliders) sliders.Glyph = "\uE9E9";
+            customize.Style = Look("RoundButton");
+            customize.Width = double.NaN;
+            Pill(customize, 32, 12, 16, 12, 14);
+            customize.HorizontalAlignment = HorizontalAlignment.Right;
+            customize.BorderThickness = new Thickness(1);
+            Paint(customize, (Control.BackgroundProperty, "Background", "KyFill"), (Control.BorderBrushProperty, "BorderBrush", "KyEdge"), (Control.ForegroundProperty, "Foreground", "TextFillColorPrimaryBrush"));
+            foreach (var text in (customize.Content as StackPanel)?.Children.OfType<TextBlock>() ?? []) text.FontWeight = FontWeights.SemiBold;
+            Grid.SetColumn(customize, 0);
+            top.Children.Add(customize);
+        }
+        head.Children.Insert(0, top);
     }
 
     /// <summary>The album at the head of Home: its cover across the page, going dark to the left where the words stand.</summary>
@@ -436,7 +466,7 @@ internal static partial class Graft
 
         var heading = UiText.Skip(new TextBlock
         {
-            Text = album, FontSize = 48, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, MaxLines = 2, TextTrimming = TextTrimming.CharacterEllipsis,
+            Text = album, FontSize = 48, FontWeight = Looks.Now.HomeTitle > 0 ? FontWeights.Bold : FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, MaxLines = 2, TextTrimming = TextTrimming.CharacterEllipsis,
         });
         AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.Level2);
         var by = UiText.Skip(new TextBlock { Text = WireText.F("By { $artist }", track.Artist), FontSize = 18, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 16, 0, 0) });
@@ -482,7 +512,7 @@ internal static partial class Graft
         var words = new StackPanel
         {
             VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(48, 0, 48, 0),
-            Children = { heading, by, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 16, Margin = new Thickness(0, 33, 0, 0), Children = { start, heart, more } } },
+            Children = { Featured(), heading, by, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 16, Margin = new Thickness(0, 33, 0, 0), Children = { start, heart, more } } },
         };
         var card = new Border
         {
@@ -502,6 +532,19 @@ internal static partial class Graft
         };
         card.SizeChanged += (_, args) => heading.FontSize = args.NewSize.Width < 700 ? 34 : 48;
         return card;
+    }
+
+    /// <summary>The old app's word over the album, nothing in the looks without one.</summary>
+    private static StackPanel Featured()
+    {
+        var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 0, 0, 16), Visibility = Looks.Now.Nav == LookNav.List ? Visibility.Visible : Visibility.Collapsed };
+        var star = new FontIcon { Glyph = "\uE735", FontSize = 9 };
+        var word = new TextBlock { Text = WireText.T("Featured Album"), FontSize = 10, FontWeight = FontWeights.Bold, VerticalAlignment = VerticalAlignment.Center };
+        Paint(star, (IconElement.ForegroundProperty, "Foreground", "AccentTextFillColorSecondaryBrush"));
+        Ink(word, "AccentTextFillColorSecondaryBrush");
+        line.Children.Add(star);
+        line.Children.Add(word);
+        return line;
     }
 
     /// <summary>One draw of albums for as long as the app runs, so the row does not change with every visit.</summary>
@@ -732,7 +775,7 @@ internal static partial class Graft
         if (Part<StackPanel>(page, "Shelves") is { } shelves) shelves.Spacing = 48;
 
         var width = 0.0;
-        void Name() => Do("detail title", () => Fit(title, facts.ActualWidth, width < 640 ? 34 : width < 900 ? 48 : 72));
+        void Name() => Do("detail title", () => Fit(title, facts.ActualWidth, Math.Min(Looks.Now.Hero, width < 640 ? 34 : width < 900 ? 48 : 72)));
         title.RegisterPropertyChangedCallback(TextBlock.TextProperty, (_, _) => Name());
         facts.SizeChanged += (_, args) =>
         {
@@ -742,7 +785,7 @@ internal static partial class Graft
         hand.Spread += now =>
         {
             width = now;
-            var side = now < 640 ? 140 : now < 900 ? 184 : 256;
+            var side = Math.Min(Looks.Now.DetailCover, now < 640 ? 140 : now < 900 ? 184 : 256);
             cover.Width = cover.Height = side;
             head.Padding = new Thickness(32, 32, 32, Album() ? 48 : 32);
             filter.HorizontalAlignment = HorizontalAlignment.Stretch;
@@ -816,7 +859,7 @@ internal static partial class Graft
         Show(false);
 
         var width = 0.0;
-        void Name() => Do("artist name", () => Fit(name, facts.ActualWidth, width < 640 ? 34 : width < 900 ? 48 : 72));
+        void Name() => Do("artist name", () => Fit(name, facts.ActualWidth, Math.Min(Looks.Now.Hero, width < 640 ? 34 : width < 900 ? 48 : 72)));
         name.RegisterPropertyChangedCallback(TextBlock.TextProperty, (_, _) => Name());
         facts.SizeChanged += (_, args) =>
         {
@@ -825,7 +868,7 @@ internal static partial class Graft
         hand.Spread += now =>
         {
             width = now;
-            var side = now < 640 ? 140 : now < 900 ? 184 : 256;
+            var side = Math.Min(Looks.Now.DetailCover, now < 640 ? 140 : now < 900 ? 184 : 256);
             portrait.Width = portrait.Height = side;
             portrait.CornerRadius = new CornerRadius(side / 2.0);
             head.Padding = new Thickness(32, 32, 32, 0);

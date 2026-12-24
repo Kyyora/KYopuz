@@ -27,6 +27,8 @@
             <SolidColorBrush x:Key="KyStrip" Color="#59000000" />
             <SolidColorBrush x:Key="KyCaption" Color="#A6FFFFFF" />
             <SolidColorBrush x:Key="KySwitchOff" Color="#FF8A8A8A" />
+            <SolidColorBrush x:Key="KyRaised" Color="#FF202020" />
+            <SolidColorBrush x:Key="KyTone" Color="#29FFFFFF" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="Light">
             <SolidColorBrush x:Key="ThinSliderTrack" Color="#26000000" />
@@ -52,6 +54,8 @@
             <SolidColorBrush x:Key="KyStrip" Color="#59FFFFFF" />
             <SolidColorBrush x:Key="KyCaption" Color="#A6000000" />
             <SolidColorBrush x:Key="KySwitchOff" Color="#FF8A8A8A" />
+            <SolidColorBrush x:Key="KyRaised" Color="#FFF3F3F3" />
+            <SolidColorBrush x:Key="KyTone" Color="#29000000" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="HighContrast">
             <SolidColorBrush x:Key="ThinSliderTrack" Color="#2EFFFFFF" />
@@ -77,6 +81,8 @@
             <SolidColorBrush x:Key="KyStrip" Color="{ThemeResource SystemColorWindowColor}" />
             <SolidColorBrush x:Key="KyCaption" Color="{ThemeResource SystemColorWindowTextColor}" />
             <SolidColorBrush x:Key="KySwitchOff" Color="{ThemeResource SystemColorGrayTextColor}" />
+            <SolidColorBrush x:Key="KyRaised" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="KyTone" Color="{ThemeResource SystemColorHighlightColor}" />
         </ResourceDictionary>
     </ResourceDictionary.ThemeDictionaries>
 
@@ -491,6 +497,75 @@
                                 </Thumb.Template>
                             </Thumb>
                         </Grid>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- The old app's switch: both words beside each other, the chosen one on a lit ground. Only the other half can be pressed. -->
+    <Style x:Key="KyWords" TargetType="ToggleSwitch" BasedOn="{StaticResource KySwitch}">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ToggleSwitch">
+                    <Grid x:Name="Whole" Background="Transparent">
+                        <VisualStateManager.VisualStateGroups>
+                            <VisualStateGroup x:Name="CommonStates">
+                                <VisualState x:Name="Normal" />
+                                <VisualState x:Name="PointerOver" />
+                                <VisualState x:Name="Pressed" />
+                                <VisualState x:Name="Disabled">
+                                    <VisualState.Setters>
+                                        <Setter Target="Whole.Opacity" Value="0.5" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                            </VisualStateGroup>
+                            <VisualStateGroup x:Name="ToggleStates">
+                                <VisualState x:Name="Dragging" />
+                                <VisualState x:Name="Off">
+                                    <VisualState.Setters>
+                                        <Setter Target="SwitchThumb.(Grid.Column)" Value="0" />
+                                        <Setter Target="OnWord.Foreground" Value="{ThemeResource TextFillColorTertiaryBrush}" />
+                                        <Setter Target="OffWord.Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}" />
+                                    </VisualState.Setters>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="LitMove" Storyboard.TargetProperty="X" To="92" Duration="0:0:0.2" />
+                                    </Storyboard>
+                                </VisualState>
+                                <VisualState x:Name="On">
+                                    <VisualState.Setters>
+                                        <Setter Target="SwitchThumb.(Grid.Column)" Value="1" />
+                                        <Setter Target="OnWord.Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}" />
+                                        <Setter Target="OffWord.Foreground" Value="{ThemeResource TextFillColorTertiaryBrush}" />
+                                    </VisualState.Setters>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="LitMove" Storyboard.TargetProperty="X" To="0" Duration="0:0:0.2" />
+                                    </Storyboard>
+                                </VisualState>
+                            </VisualStateGroup>
+                        </VisualStateManager.VisualStateGroups>
+                        <Border Width="192" Height="40" CornerRadius="12" BorderThickness="1" Padding="3" Background="{ThemeResource KyFill}" BorderBrush="{ThemeResource KyHairline}">
+                            <Grid x:Name="SwitchAreaGrid" Background="Transparent">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition />
+                                    <ColumnDefinition />
+                                </Grid.ColumnDefinitions>
+                                <Border Grid.ColumnSpan="2" Width="92" HorizontalAlignment="Left" CornerRadius="8" Background="{ThemeResource KyLit}">
+                                    <Border.RenderTransform>
+                                        <TranslateTransform x:Name="LitMove" />
+                                    </Border.RenderTransform>
+                                </Border>
+                                <TextBlock x:Name="OnWord" Text="Enabled" FontSize="11" FontWeight="Bold" TextTrimming="CharacterEllipsis" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                <TextBlock x:Name="OffWord" Grid.Column="1" Text="Disabled" FontSize="11" FontWeight="Bold" TextTrimming="CharacterEllipsis" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                <Thumb x:Name="SwitchThumb" AutomationProperties.AccessibilityView="Raw">
+                                    <Thumb.Template>
+                                        <ControlTemplate TargetType="Thumb">
+                                            <Rectangle Fill="Transparent" />
+                                        </ControlTemplate>
+                                    </Thumb.Template>
+                                </Thumb>
+                            </Grid>
+                        </Border>
                     </Grid>
                 </ControlTemplate>
             </Setter.Value>

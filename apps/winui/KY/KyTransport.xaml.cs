@@ -142,8 +142,8 @@ public sealed partial class KyTransport : UserControl
     {
         Brush Named(string key) => _size == TransportSize.Bar || global::Kopuz.Theme.HighContrast ? global::Kopuz.Theme.Brush(key) : global::Kopuz.Theme.Brush(key, dark: true);
         ShuffleButton.Foreground = RepeatButton.Foreground = Elapsed.Foreground = Duration.Foreground = Named("TextFillColorSecondaryBrush");
-        PreviousButton.Foreground = NextButton.Foreground = Named(_size == TransportSize.Hero && KyLook.On ? "TextFillColorSecondaryBrush" : "TextFillColorPrimaryBrush");
-        SeekBar.Foreground = Named(_size == TransportSize.Bar || KyLook.On ? "AccentFillColorDefaultBrush" : "KyStrong");
+        PreviousButton.Foreground = NextButton.Foreground = Named((_size == TransportSize.Hero || Looks.Now.InkLine) && KyLook.On ? "TextFillColorSecondaryBrush" : "TextFillColorPrimaryBrush");
+        SeekBar.Foreground = Named((_size == TransportSize.Bar || KyLook.On) && !Looks.Now.InkLine ? "AccentFillColorDefaultBrush" : "KyStrong");
     }
 
     private static void SizeButton(Control button, FontIcon glyph, double size, double glyphSize)

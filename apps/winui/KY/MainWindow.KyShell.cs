@@ -22,9 +22,17 @@ public sealed partial class MainWindow
         if (!KyLook.On || _kyShell || !_shellBuilt) return;
         _kyShell = true;
         Graft.Do("title strip", KyTitleStrip);
-        Graft.Do("top bar", KyTopBar);
-        Graft.Do("search", KySearch);
-        Graft.Do("playlists", KyPlaylistsColumn);
+        if (Looks.Now.Nav == LookNav.List)
+        {
+            Graft.Do("playlists", KyPlaylistsColumn);
+            Graft.Do("side list", KySide);
+        }
+        else
+        {
+            Graft.Do("top bar", KyTopBar);
+            Graft.Do("search", KySearch);
+            Graft.Do("playlists", KyPlaylistsColumn);
+        }
         Graft.Do("side column", () =>
         {
             Graft.Side(Side);
@@ -240,6 +248,7 @@ public sealed partial class MainWindow
     /// <summary>The rows as "5 tracks", the open one lit, after the app has filled the list.</summary>
     private void KyPlaylists()
     {
+        if (_kySide is not null) SideLists();
         if (!_kyShell || PlaylistsPanel.Visibility != Visibility.Visible) return;
         Graft.Do("playlist rows", () =>
         {
@@ -282,6 +291,7 @@ public sealed partial class MainWindow
         // The library's sections are at the head of its own pages, and the playlists button only matters while their column is shut.
         LibraryFacets.Visibility = Visibility.Collapsed;
         KopuzPlaylistsToggle.Visibility = PlaylistsPanel.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+        SideChrome(page, section);
         if (page is Pages.KopuzPage shown) Graft.Section(shown);
     }
 }

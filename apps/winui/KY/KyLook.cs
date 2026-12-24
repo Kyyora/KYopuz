@@ -19,13 +19,15 @@ internal static class KyLook
     private static string? _asked;
 
     /// <summary>Keeps another look for the next start and offers that start; true when there is nothing to change now.</summary>
-    public static bool Later(Look look)
+    public static bool Later(Look look) => Later(Looks.Of(look));
+
+    public static bool Later(LookOf look)
     {
-        Theme.SaveLook(look);
+        Looks.Keep(look);
         if (_asked is not null) Session.Window.KyCloseNotice(_asked);
         _asked = null;
-        if (look == Theme.Current) return true;
-        _asked = $"Kopuz has its {(look == Look.Kopuz ? "Kopuz" : "Windows")} look when it opens again.";
+        if (ReferenceEquals(look, Looks.Now)) return true;
+        _asked = $"Kopuz has its {look.Name} look when it opens again.";
         Session.Notify(_asked, InfoBarSeverity.Informational, "Restart now", () =>
         {
             if (!KyUpdates.Restart()) Session.Window.QuitForUpdate();
@@ -33,11 +35,10 @@ internal static class KyLook
         return true;
     }
 
-    private const string IconFont = "ms-appx:///KY/KyIcons.ttf#KY Icons, Segoe Fluent Icons, Segoe MDL2 Assets";
     private static FontFamily? _icons;
 
-    /// <summary>Lucide's drawings, and Segoe's for a code that has none.</summary>
-    internal static FontFamily Icons => _icons ??= new FontFamily(IconFont);
+    /// <summary>The look's drawings, and Segoe's for a code that has none.</summary>
+    internal static FontFamily Icons => _icons ??= new FontFamily(Looks.Now.Icons);
 
     /// <summary>Before any control exists, so that what they look up is already ours.</summary>
     public static void Install()
@@ -57,7 +58,9 @@ internal static class KyLook
 
     private static void Resources(ResourceDictionary app)
     {
+        var look = Looks.Now;
         app["SymbolThemeFontFamily"] = Icons;
+        if (look.Font is { } font) Letters(app, font);
         // The app's own icon elements name no font and take no notice of that key; this style reaches them.
         var icon = new Style(typeof(FontIcon));
         icon.Setters.Add(new Setter(FontIcon.FontFamilyProperty, Icons));
@@ -69,8 +72,8 @@ internal static class KyLook
         app["SmallCoverRadius"] = new CornerRadius(6);
         app["TextControlBorderThemeThicknessFocused"] = new Thickness(1);
 
-        if (app.TryGetValue("KySwitch", out var toggle)) app[typeof(ToggleSwitch)] = toggle;
-        Restyle(app, "PageTitle", ("FontSize", "30"), ("LineHeight", "40"));
+        if (app.TryGetValue(look.Words ? "KyWords" : "KySwitch", out var toggle)) app[typeof(ToggleSwitch)] = toggle;
+        Restyle(app, "PageTitle", ("FontSize", $"{look.Title}"), ("LineHeight", $"{look.Title + 10}"));
         Restyle(app, "SectionTitle", ("FontSize", "24"), ("LineHeight", "32"), ("FontWeight", "SemiBold"));
         Restyle(app, "Card", ("CornerRadius", "12"));
         Restyle(app, "TrackListItem", ("Margin", "28,0,28,0"), ("Padding", "12,0,12,0"), ("CornerRadius", "8"));
@@ -82,10 +85,19 @@ internal static class KyLook
         app["MenuFlyoutItemDoublePlaceholderThemeThickness"] = new Thickness(40, 0, 0, 0);
         foreach (var item in new[] { typeof(MenuFlyoutItem), typeof(ToggleMenuFlyoutItem), typeof(MenuFlyoutSubItem) }) Implicit(app, item, ("Margin", "-3,-2,-3,-2"));
         Implicit(app, typeof(MenuFlyoutSeparator), ("Padding", "-4,3,-4,4"));
-        Implicit(app, typeof(MenuFlyoutPresenter), ("Padding", "0,3,0,3"), ("CornerRadius", "6"));
+        Implicit(app, typeof(MenuFlyoutPresenter), ("Padding", "0,3,0,3"), ("CornerRadius", $"{look.Menu}"));
         // Quiet round icon buttons, the GPUI app's plain ones.
         Restyle(app, "SubtleButton", ("Foreground", "{ThemeResource TextFillColorSecondaryBrush}"), ("CornerRadius", "18"));
         Restyle(app, "SubtleToggle", ("Foreground", "{ThemeResource TextFillColorSecondaryBrush}"), ("CornerRadius", "18"));
+    }
+
+    /// <summary>The look's own letters, in every control and in each style of words, which name the system's by themselves.</summary>
+    private static void Letters(ResourceDictionary app, string font)
+    {
+        app["ContentControlThemeFontFamily"] = new FontFamily(font);
+        foreach (var words in new[] { "Base", "Caption", "Body", "BodyStrong", "Subtitle", "Title", "TitleLarge", "Display" }) Restyle(app, $"{words}TextBlockStyle", ("FontFamily", font));
+        foreach (var words in new[] { "PageTitle", "SectionTitle", "Secondary" }) Restyle(app, words, ("FontFamily", font));
+        Implicit(app, typeof(TextBlock), ("FontFamily", font));
     }
 
     /// <summary>A few setters over what every control of a type wears.</summary>
@@ -161,6 +173,8 @@ internal static class KyLook
         Set(Over(Ground(.54), Ink(.025)), "KyCardOdd");
         Set(Ink(.65), "KyCaption");
         Set(muted, "KySwitchOff");
+        Set(raised, "KyRaised");
+        Set(Over(Color.FromArgb(255, raised.R, raised.G, raised.B), Color.FromArgb(41, accent.R, accent.G, accent.B)), "KyTone");
         Set(Ink(.05), "KyFill", "KyHairline");
         Set(Ink(.10), "KyLit", "KyEdge");
         Set(Ink(.50), "KyFaint");
