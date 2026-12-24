@@ -293,6 +293,13 @@ internal static partial class KySelfTest
                 var keys = new QueueContext.Types.TrackKeys();
                 keys.Keys.AddRange(found.Items.Select(track => track.Key));
                 Session.Daemon.Play(new QueueContext { Tracks = keys });
+                // Covers come last, and the lists are filled anew until the end: with thousands of songs that takes a while.
+                for (var more = 0; more < 240; more++)
+                {
+                    var jobs = await api.GetJobsAsync(new GetJobsRequest());
+                    if (!jobs.Jobs.Any(job => job is { Kind: JobKind.Scan, State: JobState.Running })) break;
+                    await Task.Delay(250);
+                }
                 return found.Items[0];
             }
             await Task.Delay(500);
