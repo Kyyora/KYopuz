@@ -13,7 +13,7 @@ $7z = (Get-Command 7z -ErrorAction Ignore)?.Source ?? "$env:ProgramFiles\7-Zip\7
 $port = Get-Random -Minimum 20000 -Maximum 40000
 $list = [Collections.Generic.List[object]]::new()
 $real = Get-Content "$Out\info.json" -Raw | ConvertFrom-Json
-# One more release in the copy of GitHub: the real pack, saying that it is another version.
+# One more release in the copy of GitHub: the real pack, saying that it is another version. ("7z u" would keep the newer of two files.)
 function Add-Release([string]$Ours, [string]$Kopuz, [switch]$Broken) {
     $name = "KYopuz-$Ours-kopuz.$($Kopuz -replace '^.*-nightly\.').zip"; $dir = "$files\$($list.Count)"; $in = "$box\in"
     New-Item -ItemType Directory -Force $dir, $in | Out-Null
@@ -21,7 +21,7 @@ function Add-Release([string]$Ours, [string]$Kopuz, [switch]$Broken) {
     $info = $real | ConvertTo-Json -Depth 5 | ConvertFrom-Json; $info.ours = $Ours; $info.kopuz = $Kopuz
     $info | ConvertTo-Json -Depth 5 | Set-Content "$in\ky-app.json" -Encoding utf8NoBOM
     if ($Broken) { Copy-Item "$env:SystemRoot\System32\whoami.exe" "$in\Kopuz.exe" }
-    Push-Location $in; try { & $7z u -mx=1 "$dir\$name" * | Out-Null } finally { Pop-Location }
+    Push-Location $in; try { & $7z a -mx=1 "$dir\$name" * | Out-Null } finally { Pop-Location }
     Remove-Item $in -Recurse
     "$((Get-FileHash "$dir\$name" -Algorithm SHA256).Hash.ToLower())  $name" | Set-Content "$dir\SHA256SUMS.txt"
     $asset = { param($n) @{ name = $n; size = (Get-Item "$dir\$n").Length; browser_download_url = "http://127.0.0.1:$port/files/$($list.Count)/$n" } }
