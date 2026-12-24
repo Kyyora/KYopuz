@@ -128,7 +128,7 @@ pub fn root() -> Result<PathBuf> {
     Ok(PathBuf::from(local).join("KYopuz"))
 }
 
-fn norm_path(p: &Path) -> String {
+pub fn norm_path(p: &Path) -> String {
     let s = p.to_string_lossy().replace('/', "\\");
     let s = s.strip_prefix("\\\\?\\").unwrap_or(&s);
     s.trim_end_matches('\\').to_ascii_lowercase()
