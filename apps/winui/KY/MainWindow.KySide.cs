@@ -278,8 +278,8 @@ public sealed partial class MainWindow
         if (look.Groups || rows.Count == 0 || PlaylistsList.ActualHeight <= 0) return;
         var room = PlaylistsList.ActualHeight - 20;
         // Where even the closest does not hold them all, it holds a whole number of them.
-        var fit = Math.Min(rows.Count, Math.Max(1, Math.Floor(room / (look.Height * .75 + look.Gap))));
-        var height = Math.Min(look.Height, Math.Floor(room / fit) - look.Gap);
+        var fit = Math.Min(rows.Count, Math.Max(1, Math.Floor(room / (look.Height * .7 + look.Gap))));
+        var height = Math.Min(look.Height, Math.Floor((fit < rows.Count ? room + 16 : room) / fit) - look.Gap);
         foreach (var row in rows)
             if (row.Button.Height != height) row.Button.Height = height;
     }

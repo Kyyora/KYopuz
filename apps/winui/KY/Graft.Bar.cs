@@ -24,7 +24,7 @@ internal static partial class Graft
         root.Children.Insert(0, wash);
 
         centre.MaxWidth = look.Bar == LookBar.Line ? double.PositiveInfinity : 640;
-        void Widths(double width) => centre.Width = look.Bar == LookBar.Line ? new GridLength(0) : new GridLength(Math.Clamp(width * (width >= 1200 ? .4 : .28), look.ToolsLast && width < 860 ? 200 : 232, 640));
+        void Widths(double width) => centre.Width = look.Bar == LookBar.Line ? new GridLength(0) : new GridLength(Math.Clamp(width * (width >= 1200 ? .4 : .28), look.ToolsLast && !look.Thick && width < 860 ? 200 : 232, 640));
         bar.SizeChanged += (_, args) => Widths(args.NewSize.Width);
         Widths(1600);
 
