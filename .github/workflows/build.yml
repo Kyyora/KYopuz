@@ -42,9 +42,10 @@ jobs:
           $said = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
           $is = (Get-Content ../version.json -Raw | ConvertFrom-Json).ours
           if ($said -ne $is) { throw "Cargo.toml says $said and version.json says $is" }
-          cargo clippy --release --all-targets --locked -- -D warnings; if ($LASTEXITCODE) { exit 1 }
-          cargo test --release --locked; if ($LASTEXITCODE) { exit 1 }
-          cargo build --release --locked; exit $LASTEXITCODE
+          $bad = foreach ($what in @('clippy', '--all-targets', '--locked', '--release', '--', '-D', 'warnings'), @('test', '--release', '--locked', '--no-fail-fast'), @('build', '--release', '--locked')) {
+            cargo @what | Out-Host; if ($LASTEXITCODE) { $what[0] }
+          }
+          if ($bad) { "::error::cargo $($bad -join ', ') failed"; exit 1 }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with: { name: 'helper-${{ inputs.name }}', path: kyopuz/helper/target/release/KYopuz.exe, retention-days: 3 }
   app:

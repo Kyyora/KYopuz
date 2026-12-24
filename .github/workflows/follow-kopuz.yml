@@ -6,7 +6,7 @@ on:
     - cron: '17 */3 * * *'
   workflow_dispatch:
     inputs:
-      force: { type: boolean, default: false, description: 'Try in any case' }
+      force: { type: boolean, default: false, description: 'Try even when it did not fit before, or nothing is new' }
 permissions:
   contents: read
 concurrency:

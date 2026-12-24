@@ -56,7 +56,7 @@ fn blank(title: &[u16], head: &[u16], text: &[u16]) -> TASKDIALOGCONFIG {
     c.hInstance = unsafe { GetModuleHandleW(null()) };
     c.dwFlags = TDF_ALLOW_DIALOG_CANCELLATION | TDF_USE_HICON_MAIN | TDF_SIZE_TO_CONTENT;
     // SAFETY: a numbered resource is passed as a pointer of that number.
-    let icon = unsafe { LoadIconW(c.hInstance, 1 as *const u16) };
+    let icon = unsafe { LoadIconW(c.hInstance, std::ptr::without_provenance(1)) };
     c.Anonymous1 = TASKDIALOGCONFIG_0 { hMainIcon: icon };
     c.pszWindowTitle = title.as_ptr();
     c.pszMainInstruction = head.as_ptr();
