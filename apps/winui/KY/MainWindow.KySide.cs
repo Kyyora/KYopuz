@@ -98,6 +98,7 @@ public sealed partial class MainWindow
         PlaylistsList.Padding = new Thickness(0, 0, 0, 8);
         Grid.SetRow(PlaylistsList, 1);
         side.Children.Add(PlaylistsList);
+        PlaylistsList.SizeChanged += (_, _) => SideRoom();
         _sideListsShut = SideRead("ky-side-lists") == "shut";
         SideFill();
 
@@ -171,6 +172,12 @@ public sealed partial class MainWindow
             row.Button.HorizontalContentAlignment = _sideShut ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
             row.Button.Padding = _sideShut ? new Thickness(0) : new Thickness(SideLook.Lead, 0, 8, 0);
             ToolTipService.SetToolTip(row.Button, _sideShut ? WireText.T(row.Entry.Label) : null);
+        }
+        if (SourceButton.Content is Grid face)
+        {
+            face.ColumnSpacing = _sideShut ? 0 : 10;
+            if (face.ColumnDefinitions.Count > 1) face.ColumnDefinitions[1].Width = _sideShut ? GridLength.Auto : new GridLength(1, GridUnitType.Star);
+            face.HorizontalAlignment = _sideShut ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
         }
         SourceButton.Padding = _sideShut ? new Thickness(0) : new Thickness(10, 0, 10, 0);
         SourceButton.HorizontalContentAlignment = _sideShut ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
@@ -260,7 +267,22 @@ public sealed partial class MainWindow
         SideShape();
         SideMark();
         SideBadge();
+        SideRoom();
     });
+
+    /// <summary>In a low window the entries stand closer, so that none is cut in half above the settings.</summary>
+    private void SideRoom()
+    {
+        var look = SideLook;
+        var rows = _sideRows.Where(row => look.Groups || row.Entry.Tag != "Settings").ToList();
+        if (look.Groups || rows.Count == 0 || PlaylistsList.ActualHeight <= 0) return;
+        var room = PlaylistsList.ActualHeight - 20;
+        // Where even the closest does not hold them all, it holds a whole number of them.
+        var fit = Math.Min(rows.Count, Math.Max(1, Math.Floor(room / (look.Height * .75 + look.Gap))));
+        var height = Math.Min(look.Height, Math.Floor(room / fit) - look.Gap);
+        foreach (var row in rows)
+            if (row.Button.Height != height) row.Button.Height = height;
+    }
 
     private FrameworkElement SideHeading(string text)
     {

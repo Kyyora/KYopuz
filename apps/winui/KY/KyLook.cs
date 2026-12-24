@@ -243,7 +243,8 @@ internal static class KyLook
             Set(Ink(.18), "KyEdge");
             Set(Ink(.45), "ComboBoxBorderBrush", "KyOutline");
             Set(accent, "AccentFillColorDefaultBrush", "AccentButtonBackground", "ToggleSwitchFillOn", "ProgressBarForeground", "ProgressRingForegroundThemeBrush", "InfoBadgeBackground");
-            Set(bg, "ApplicationPageBackgroundThemeBrush");
+            Set(bg, "ApplicationPageBackgroundThemeBrush", "SolidBackgroundFillColorBaseBrush");
+            Set(raised, "SolidBackgroundFillColorSecondaryBrush", "SolidBackgroundFillColorTertiaryBrush", "SolidBackgroundFillColorQuarternaryBrush", "AcrylicInAppFillColorDefaultBrush", "AcrylicBackgroundFillColorDefaultBrush");
         }
         else Set(Ink(.10), "KyOutline");
         // What sits on the accent is the page's own colour, wherever that reads.

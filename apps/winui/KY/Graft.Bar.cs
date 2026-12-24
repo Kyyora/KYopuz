@@ -24,7 +24,7 @@ internal static partial class Graft
         root.Children.Insert(0, wash);
 
         centre.MaxWidth = look.Bar == LookBar.Line ? double.PositiveInfinity : 640;
-        void Widths(double width) => centre.Width = look.Bar == LookBar.Line ? new GridLength(0) : new GridLength(Math.Clamp(width * (width >= 1200 ? .4 : .28), 232, 640));
+        void Widths(double width) => centre.Width = look.Bar == LookBar.Line ? new GridLength(0) : new GridLength(Math.Clamp(width * (width >= 1200 ? .4 : .28), look.ToolsLast && width < 860 ? 200 : 232, 640));
         bar.SizeChanged += (_, args) => Widths(args.NewSize.Width);
         Widths(1600);
 
@@ -100,7 +100,13 @@ internal static partial class Graft
             // Six tools beside the volume: its line gives way before anything is cut off at the column's edge.
             void Room() => Do("bar room", () =>
             {
-                if (side.Width.IsAuto || side.ActualWidth <= 0) return;
+                // In a narrow window the song's name needs the heart's place; the menu has it too.
+                var narrow = side.Width.IsAuto;
+                if (heart is not null) heart.MaxWidth = narrow ? 0 : double.PositiveInfinity;
+                if (heart is not null) heart.MinWidth = 0;
+                meta.ColumnSpacing = narrow ? 10 : 16;
+                if (look.Floats) (root.Padding, wash.Margin) = narrow ? (new Thickness(14, 0, 8, 0), new Thickness(-14, 0, -8, 0)) : (new Thickness(24, 0, 20, 0), new Thickness(-24, 0, -20, 0));
+                if (narrow || side.ActualWidth <= 0) return;
                 var others = extras.Children.OfType<FrameworkElement>().Where(piece => piece != volume && piece.Visibility == Visibility.Visible).Sum(piece => piece.ActualWidth + extras.Spacing);
                 var line = side.ActualWidth - others - 42;
                 volume.ShowSlider = line >= 56;
@@ -156,6 +162,8 @@ internal static partial class Graft
             Paint(rule, (Border.BackgroundProperty, "Background", "KyEdge"));
             return rule;
         }
+        Letter(Part<TextBlock>(bar, "TitleText"), 12, FontWeights.SemiBold, 16);
+        Letter(Part<TextBlock>(bar, "ArtistText"), 11, line: 16);
         root.ColumnSpacing = 0;
         Free(meta, heart);
         root.Children.Remove(meta);
@@ -192,8 +200,6 @@ internal static partial class Graft
         Grid.SetColumn(artist, 2);
         foreach (var piece in new UIElement[] { title, dash, artist }) said.Children.Add(piece);
         title.VerticalAlignment = artist.VerticalAlignment = VerticalAlignment.Center;
-        Letter(Part<TextBlock>(bar, "TitleText"), 12, FontWeights.SemiBold, 16);
-        Letter(Part<TextBlock>(bar, "ArtistText"), 11, line: 16);
         said.SizeChanged += (_, args) => title.MaxWidth = Math.Max(60, args.NewSize.Width * .65);
         lines.Children.Add(said);
         lines.Children.Add(new KyTransport { Size = TransportSize.Bar, Buttons = false });

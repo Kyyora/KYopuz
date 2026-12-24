@@ -147,7 +147,7 @@ internal static partial class Graft
             top.Children.Add(above);
         }
 
-        var library = new TextBlock { Text = WireText.T("Your Library"), Style = Look("PageTitle"), Height = 36 };
+        var library = new TextBlock { Text = WireText.T("Your Library"), Style = Look("PageTitle"), Height = Looks.Now.TitleBox };
         piece.Title.Height = Looks.Now.TitleBox;
         Letter(piece.Count, 14);
         piece.Count.VerticalAlignment = VerticalAlignment.Bottom;

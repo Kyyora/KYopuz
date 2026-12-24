@@ -162,17 +162,18 @@ internal static class Looks
     /// <summary>Which of Kopuz's two a name in its own file means; the name of one of ours counts there too.</summary>
     public static Look Base(string id) => All.FirstOrDefault(look => look.Id == id)?.Base ?? Look.Windows;
 
+    /// <summary>Asks the files and never <see cref="Theme"/>, which asks here while it is itself being made.</summary>
     private static LookOf Read()
     {
+        var plain = All[0];
         try
         {
-            if (Path.Combine(App.SettingsPath, "look") is var plain && File.Exists(plain) && File.ReadAllText(plain).Trim() is var said
-                && All.FirstOrDefault(look => look.Id == said) is { } named && Of(named.Base) != named) return named;
+            if (Path.Combine(App.SettingsPath, "look") is var own && File.Exists(own) && File.ReadAllText(own).Trim() is var said && All.FirstOrDefault(look => look.Id == said) is { } named) plain = named;
             // Whoever changed Kopuz's own choice since, with an older version, meant that one.
-            if (File.Exists(Kept) && File.ReadAllText(Kept).Trim() is var id && All.FirstOrDefault(look => look.Id == id) is { } found && found.Base == Theme.Current) return found;
+            if (ReferenceEquals(plain, Of(plain.Base)) && File.Exists(Kept) && File.ReadAllText(Kept).Trim() is var id && All.FirstOrDefault(look => look.Id == id) is { } found && found.Base == plain.Base) return found;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
-        return Of(Theme.Current);
+        return plain;
     }
 
     public static void Keep(LookOf look)
