@@ -706,6 +706,7 @@ public sealed class Daemon : INotifyPropertyChanged, IDisposable
         {
             _spawnedProcess?.Dispose();
             _spawnedProcess = Process.Start(start);
+            KY.KyDisk.Service(this, _spawnedProcess);
             return null;
         }
         catch (Exception error) when (error is Win32Exception or FileNotFoundException)

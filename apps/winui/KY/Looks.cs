@@ -278,7 +278,7 @@ internal static class Looks
         var card = new Button
         {
             Style = Application.Current.Resources["SubtleButton"] as Style, CornerRadius = new CornerRadius(8), HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch,
-            HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Top, Content = new StackPanel { Spacing = 4, Children = { Picture(look), name, about } },
+            HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Top, Content = new StackPanel { Spacing = 4, Children = { Frame(look), name, about } },
         };
         AutomationProperties.SetName(card, $"{look.Name}. {about.Text}");
         card.Click += (_, _) => KyLook.Later(look);
@@ -286,6 +286,14 @@ internal static class Looks
     }
 
     // ---- the pictures ----
+
+    /// <summary>The picture's place, which has its size at once; the picture is drawn when the page is up.</summary>
+    private static Border Frame(LookOf look)
+    {
+        var frame = new Border { Height = 124 };
+        frame.Loaded += (_, _) => frame.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => frame.Child ??= Picture(look));
+        return frame;
+    }
 
     /// <summary>A look in small, drawn from its record in colours of its own, so that it is the same under every theme.</summary>
     private static Grid Picture(LookOf look)

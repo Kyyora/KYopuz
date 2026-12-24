@@ -99,7 +99,64 @@ internal static partial class Graft
     private static readonly HashSet<string> Folded = [];
 
     /// <summary>After the app has filled the settings or looked for a word in them.</summary>
-    public static void Sections(StackPanel body) => Do("settings sections", () =>
+    public static void Sections(StackPanel body)
+    {
+        // The app has just said anew what shows.
+        Waiting.Remove(body);
+        Do("settings sections", () => Shape(body));
+        Stage(body);
+    }
+
+    // ---- What is on the screen first ----
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<StackPanel, Queue<UIElement>> Waiting = new();
+
+    /// <summary>
+    /// Most of the time a page of settings takes goes into laying out what is below the window's edge. That waits until
+    /// the rest is up, and then comes a few rows at a time.
+    /// </summary>
+    private static void Stage(StackPanel body)
+    {
+        for (DependencyObject? at = body; at is not null; at = VisualTreeHelper.GetParent(at))
+            if (at is ScrollViewer { VerticalOffset: > 0 }) return;   // read further down already: it must not jump
+        var room = body.XamlRoot?.Size.Height ?? 0;
+        if (room <= 0) return;
+        var later = new Queue<UIElement>();
+        foreach (var child in body.Children)
+        {
+            // What is up already, as while a word is looked for, stays up.
+            if (child.Visibility != Visibility.Visible || child is not FrameworkElement { IsLoaded: false }) continue;
+            if (room > 0)
+            {
+                room -= child switch { Border { Tag: SectionHead } => 40, Border { Child: Grid } => 60, TextBlock => 0, _ => 240 };
+                continue;
+            }
+            child.Visibility = Visibility.Collapsed;
+            later.Enqueue(child);
+        }
+        if (later.Count == 0) return;
+        Waiting.AddOrUpdate(body, later);
+        More();
+
+        void More() => body.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            if (!Waiting.TryGetValue(body, out var mine) || !ReferenceEquals(mine, later)) return;
+            for (var row = 0; row < 4 && later.TryDequeue(out var next); row++) next.Visibility = Visibility.Visible;
+            if (body.IsLoaded) body.UpdateLayout();
+            if (later.Count > 0) More();
+            else Waiting.Remove(body);
+        });
+    }
+
+    /// <summary>Everything at once, before something counts on it.</summary>
+    private static void Rest(StackPanel body)
+    {
+        if (!Waiting.TryGetValue(body, out var later)) return;
+        Waiting.Remove(body);
+        foreach (var child in later) child.Visibility = Visibility.Visible;
+    }
+
+    private static void Shape(StackPanel body)
     {
         for (var at = 0; at < body.Children.Count; at++)
         {
@@ -122,6 +179,7 @@ internal static partial class Graft
             AutomationProperties.SetName(press, title.Text);
             press.Click += (_, _) => Do("settings fold", () =>
             {
+                Rest(body);
                 if (!Folded.Remove(head.Name)) Folded.Add(head.Name);
                 foreach (var piece in body.Children.Skip(body.Children.IndexOf(frame) + 1).TakeWhile(child => child is not TextBlock { Tag: "section-header" }))
                     piece.Visibility = Visibility.Visible;
@@ -133,7 +191,7 @@ internal static partial class Graft
         foreach (var card in body.Children.OfType<Border>())
             if (card is { Tag: string, CornerRadius.TopLeft: 4 }) Card(card);
         Lay(body);
-    });
+    }
 
     /// <summary>One setting: words left, control right, no picture.</summary>
     private static void Card(Border card)
