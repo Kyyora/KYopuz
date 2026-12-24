@@ -10,8 +10,8 @@ public partial class App : Application
 {
 #if KOPUZ_NIGHTLY
     internal const string Channel = "kopuz-nightly";
-    internal const string AppTitleName = "Kopuz Nightly";
-    internal const string AppUserModelId = "moe.kopuz.kopuz.winui.nightly";
+    internal const string AppTitleName = "KYopuz";
+    internal const string AppUserModelId = "Kyyora.KYopuz";
 #else
     internal const string Channel = "kopuz";
     internal const string AppTitleName = "Kopuz";
@@ -30,6 +30,7 @@ public partial class App : Application
 
     public App()
     {
+        KY.Lyrics.KyHost.Begin();
         try { _ = SetCurrentProcessExplicitAppUserModelID(AppUserModelId); }
         catch { }
 
@@ -59,7 +60,7 @@ public partial class App : Application
         {
             var activation = AppInstance.GetCurrent().GetActivatedEventArgs();
             // One window: a second launch, such as a kopuz:// link or toast click, goes to the window already open.
-            var main = AppInstance.FindOrRegisterForKey(Channel + "-winui");
+            var main = AppInstance.FindOrRegisterForKey(AppUserModelId);
             if (!main.IsCurrent)
             {
                 await main.RedirectActivationToAsync(activation);
