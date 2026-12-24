@@ -1,0 +1,444 @@
+{
+  "$schema": "./types/kopuz-plugin.schema.json",
+  "id": "lyrics-plus",
+  "name": "Lyrics+",
+  "version": "0.7.1",
+  "sdk": ">=0.3.1",
+  "description": "Synced, word and letter karaoke lyrics from several sources (local LRC, word-timed LRC and TTML files, Kopuz, LRCLIB, Paxsenix, LyricsPlus, Unison), with optional translation and pronunciation. Ported from the ivLyrics design, reimplemented from its spec.",
+  "author": "Kyyora",
+  "main": "main.js",
+  "kopuz": ">=0.67.0",
+  "permissions": [
+    "player.read",
+    "player.control",
+    "config.read",
+    "library.read"
+  ],
+  "settingsPage": "none",
+  "selectors": [
+    ".player-bar, #app-root > div:has(> div > .playback-controls)",
+    ":is(.player-bar, #app-root > div:has(> div > .playback-controls)) button:has(> i.fa-list)"
+  ],
+  "network": [
+    "lrclib.net",
+    "itunes.apple.com",
+    "lyrics.paxsenix.org",
+    "api.paxsenix.org",
+    "lyricsplus.prjktla.my.id",
+    "lyrics.geeked.wtf",
+    "unison.boidu.dev",
+    "translate.googleapis.com",
+    "www.bing.com",
+    "api-free.deepl.com",
+    "api.deepl.com",
+    "generativelanguage.googleapis.com",
+    "api.anthropic.com",
+    "api.openai.com",
+    "api.groq.com",
+    "openrouter.ai",
+    "api.perplexity.ai",
+    "integrate.api.nvidia.com",
+    "localhost",
+    "127.0.0.1"
+  ],
+  "settings": {
+    "sources": {
+      "type": "string",
+      "default": "local,kopuz,lrclib,paxsenix,lyricsplus,unison",
+      "label": "Lyric sources (order = priority; remove an id to turn it off)",
+      "description": "Comma-separated, from local, kopuz, lrclib, paxsenix, lyricsplus, unison. All run in parallel. The most detailed karaoke type wins (letter, word, line, plain); ties go to the source listed first."
+    },
+    "karaoke": {
+      "type": "select",
+      "default": "letter",
+      "options": ["letter", "word", "line"],
+      "label": "Words light up",
+      "description": "letter: letter by letter. word: word by word. line: only the current line stands out. The first two need lyrics timed by word or letter."
+    },
+    "karaokeStyle": {
+      "type": "select",
+      "default": "glide",
+      "options": ["glide", "wave", "glow", "bounce", "clean"],
+      "label": "Letter effect",
+      "description": "How the letters move while they are sung. glide: they rise softly and long notes swell. wave: a wave runs through them. glow: they light up and nothing moves. bounce: each letter hops. clean: only the colour moves. Lyrics+'s own settings window shows each one playing."
+    },
+    "motion": {
+      "type": "select",
+      "default": "auto",
+      "options": ["auto", "full", "light", "off"],
+      "label": "Motion",
+      "description": "auto follows Windows: off when animations are turned off there (Settings > Accessibility > Visual effects), else full. full: letters move and the view glides. light: only the letters' colour moves, and karaoke and scrolling update at most 30 times a second. off: the view snaps too."
+    },
+    "frameRate": {
+      "type": "select",
+      "default": "60",
+      "options": ["30", "60", "120", "display"],
+      "label": "Animation frame rate",
+      "description": "How many times a second the karaoke and scrolling update, at most. 60 is smooth; display follows the screen (240 on a 240 Hz screen) and costs several times the CPU and GPU. Between lines nothing is redrawn at any setting."
+    },
+    "gapDots": {
+      "type": "boolean",
+      "default": true,
+      "label": "Gap dots",
+      "description": "Shows the three dots during instrumental gaps longer than 4 seconds."
+    },
+    "settingsMotion": {
+      "type": "boolean",
+      "default": true,
+      "label": "Animate the previews",
+      "description": "Off keeps this page still, which is easier on weak computers."
+    },
+    "align": {
+      "type": "select",
+      "default": "auto",
+      "options": ["auto", "left", "center", "right"],
+      "label": "Alignment",
+      "description": "auto follows the place the lyrics are in. Translation rows and plain lyrics follow it, and duet lines take the opposite edge."
+    },
+    "fontFamily": {
+      "type": "string",
+      "default": "",
+      "label": "Font family (optional)",
+      "description": "Empty uses Kopuz's font. Any CSS font list, for example \"Segoe UI\", sans-serif. Only letters, digits, spaces, commas, quotes and hyphens are used; anything else is ignored."
+    },
+    "fontScale": {
+      "type": "number",
+      "default": 100,
+      "min": 60,
+      "max": 250,
+      "step": 5,
+      "label": "Lyrics text size (%)"
+    },
+    "othersBrightness": {
+      "type": "number",
+      "default": 25,
+      "min": 0,
+      "max": 100,
+      "step": 1,
+      "label": "Brightness of the other lines (%)",
+      "description": "0 hides the lines around the current one, 100 makes them as bright as it is."
+    },
+    "dimLevel": {
+      "type": "number",
+      "default": 50,
+      "min": 20,
+      "max": 90,
+      "step": 5,
+      "label": "Dimmed lines (%)",
+      "description": "Legacy: carried into \"Brightness of the other lines\" once."
+    },
+    "lookRev": {
+      "type": "number",
+      "default": 0,
+      "min": 0,
+      "max": 9,
+      "step": 1,
+      "label": "Look settings version",
+      "description": "Set by Lyrics+ itself."
+    },
+    "linesBefore": {
+      "type": "select",
+      "default": "all",
+      "options": [
+        { "value": "all", "label": "All" },
+        { "value": "0", "label": "None" },
+        { "value": "1", "label": "1" },
+        { "value": "2", "label": "2" },
+        { "value": "3", "label": "3" },
+        { "value": "4", "label": "4" },
+        { "value": "5", "label": "5" },
+        { "value": "6", "label": "6" },
+        { "value": "7", "label": "7" },
+        { "value": "8", "label": "8" },
+        { "value": "9", "label": "9" },
+        { "value": "10", "label": "10" }
+      ],
+      "label": "Previous lines shown",
+      "description": "Lines above the current one. Hidden lines fade out."
+    },
+    "linesAfter": {
+      "type": "select",
+      "default": "all",
+      "options": [
+        { "value": "all", "label": "All" },
+        { "value": "0", "label": "None" },
+        { "value": "1", "label": "1" },
+        { "value": "2", "label": "2" },
+        { "value": "3", "label": "3" },
+        { "value": "4", "label": "4" },
+        { "value": "5", "label": "5" },
+        { "value": "6", "label": "6" },
+        { "value": "7", "label": "7" },
+        { "value": "8", "label": "8" },
+        { "value": "9", "label": "9" },
+        { "value": "10", "label": "10" }
+      ],
+      "label": "Upcoming lines shown",
+      "description": "Lines below the current one. Hidden lines fade out."
+    },
+    "blurOthers": {
+      "type": "number",
+      "default": 30,
+      "min": 0,
+      "max": 100,
+      "step": 5,
+      "label": "Blur other lines",
+      "description": "0 is off. Lines further from the current one get more blur."
+    },
+    "blurStrength": {
+      "type": "number",
+      "default": 30,
+      "min": 0,
+      "max": 100,
+      "step": 5,
+      "label": "Blur strength (%)",
+      "description": "Legacy: carried into \"Blur other lines\" once."
+    },
+    "activeScale": {
+      "type": "number",
+      "default": 100,
+      "min": 100,
+      "max": 130,
+      "step": 5,
+      "label": "Current line size (%)"
+    },
+    "lineGap": {
+      "type": "number",
+      "default": 100,
+      "min": 80,
+      "max": 160,
+      "step": 10,
+      "label": "Line spacing (%)"
+    },
+    "lineBlur": {
+      "type": "boolean",
+      "default": true,
+      "label": "Blur distant lines",
+      "description": "Legacy: off carried into \"Blur other lines\" as 0 once."
+    },
+    "background": {
+      "type": "select",
+      "default": "art",
+      "options": ["art", "plain"],
+      "label": "Background",
+      "description": "Legacy: has no effect, the lyrics show on the app's own background."
+    },
+    "scrimLevel": {
+      "type": "number",
+      "default": 80,
+      "min": 40,
+      "max": 95,
+      "step": 5,
+      "label": "Background darkness (%)",
+      "description": "Legacy: has no effect, the lyrics show on the app's own background."
+    },
+    "translate": {
+      "type": "boolean",
+      "default": false,
+      "label": "Translate lyrics",
+      "description": "Sends the lyric text to the service chosen under AI provider (Google needs no key; ollama, lmstudio and local stay on this computer)."
+    },
+    "pronunciation": {
+      "type": "boolean",
+      "default": false,
+      "label": "Show pronunciation",
+      "description": "Sends the lyric text to the service chosen under AI provider to write pronunciation in Latin letters. DeepL and Bing cannot do this."
+    },
+    "targetLang": {
+      "type": "select",
+      "default": "en",
+      "options": ["en", "ko", "ja", "zh-CN", "zh-TW", "es", "pt", "fr", "de", "it", "ru", "tr", "ar", "hi", "id", "vi", "th", "pl", "nl", "uk"],
+      "label": "Target language",
+      "description": "Language that translations and pronunciations are written for."
+    },
+    "translationStyle": {
+      "type": "select",
+      "default": "natural",
+      "options": ["natural", "literal", "adaptive"],
+      "label": "Translation style",
+      "description": "natural reads like a fluent lyric, literal stays close to the source wording, adaptive rewrites idioms and wordplay."
+    },
+    "translationScale": {
+      "type": "number",
+      "default": 70,
+      "min": 50,
+      "max": 100,
+      "step": 5,
+      "label": "Translation text size (%)",
+      "description": "Size of the translation and pronunciation rows, as a share of the lyric line."
+    },
+    "aiProvider": {
+      "type": "select",
+      "default": "google",
+      "options": ["google", "gemini", "anthropic", "openai", "groq", "openrouter", "perplexity", "nim", "paxsenix-ai", "ollama", "lmstudio", "local", "deepl", "bing"],
+      "label": "AI provider",
+      "description": "Translation and pronunciation service. The lyric text is sent to it. google (keyless) and bing need no key. ollama, lmstudio and local run a model on this computer and need no key. The others need aiKey. deepl cannot do pronunciation."
+    },
+    "aiKey": {
+      "type": "string",
+      "secret": true,
+      "default": "",
+      "label": "API key for the AI provider",
+      "description": "Key for the provider above. Separate several with commas to rotate them when a key is rate limited (429) or refused (403). Not needed for google, bing or the local providers, and never sent to a local server. Stored as plain text in the plugin settings file."
+    },
+    "aiModel": {
+      "type": "string",
+      "default": "",
+      "label": "AI model (optional)",
+      "description": "Empty uses the provider default: gemini picks the newest flash model; ollama, lmstudio and local use the first chat model the server lists (also when the model named here is not on that server, so a cloud model name can stay set). openai, openrouter, nim and paxsenix-ai need a model name here."
+    },
+    "aiBaseUrl": {
+      "type": "string",
+      "default": "",
+      "label": "Local server address",
+      "description": "For ollama, lmstudio and local only. Empty uses the default (ollama http://localhost:11434/v1, lmstudio http://localhost:1234/v1). local needs one, e.g. http://localhost:8080/v1 for llama.cpp. Only localhost or 127.0.0.1, with any port, is accepted."
+    },
+    "aiTimeoutSec": {
+      "type": "number",
+      "default": 60,
+      "min": 10,
+      "max": 120,
+      "step": 5,
+      "label": "AI request timeout (seconds)",
+      "description": "How long one AI request may take. Local models can be slow, so raise this for big models."
+    },
+    "playerBarLine": {
+      "type": "boolean",
+      "default": false,
+      "label": "Show the current line in the player bar"
+    },
+    "panelMode": {
+      "type": "select",
+      "default": "plus",
+      "options": [
+        { "value": "plus", "label": "Lyrics+" },
+        { "value": "kopuz", "label": "Kopuz's own lyrics" }
+      ],
+      "label": "Lyrics panel shows"
+    },
+    "saveLyrics": {
+      "type": "boolean",
+      "default": true,
+      "label": "Save lyrics for next time",
+      "description": "Keeps lyrics and the failed-source state in the local database, so playing a song again opens them at once without a network request. Turning this off neither reads nor writes the saved lyrics."
+    },
+    "saveTranslations": {
+      "type": "boolean",
+      "default": true,
+      "label": "Save translations and pronunciations",
+      "description": "Keeps translations and pronunciations in the local database, so they are not asked for again. Turning this off neither reads nor writes them."
+    },
+    "saveLimitMB": {
+      "type": "number",
+      "default": 256,
+      "min": 16,
+      "max": 1024,
+      "step": 16,
+      "label": "Saved data limit (MB)",
+      "description": "The local database is trimmed to this size at startup when it grows past it. The oldest saved songs and translations go first."
+    },
+    "prioritizeTiming": {
+      "type": "boolean",
+      "default": true,
+      "label": "Prioritize letter, word, line, then plain",
+      "description": "On: the most detailed karaoke type wins (letter, then word, line, plain), whatever the provider order. Off: the top provider in the list wins, whatever its timing."
+    },
+    "providers": {
+      "type": "string",
+      "default": "[{\"id\":\"local\",\"on\":true,\"types\":{\"char\":true,\"word\":true,\"line\":true,\"plain\":true}},{\"id\":\"kopuz\",\"on\":true,\"types\":{\"char\":true,\"word\":true,\"line\":true,\"plain\":true}},{\"id\":\"lrclib\",\"on\":true,\"types\":{\"char\":true,\"word\":true,\"line\":true,\"plain\":true}},{\"id\":\"paxsenix\",\"on\":true,\"types\":{\"char\":true,\"word\":true,\"line\":true,\"plain\":true}},{\"id\":\"lyricsplus\",\"on\":true,\"types\":{\"char\":true,\"word\":true,\"line\":true,\"plain\":true}},{\"id\":\"unison\",\"on\":true,\"types\":{\"char\":true,\"word\":true,\"line\":true,\"plain\":true}}]",
+      "label": "Lyric providers (order = priority)",
+      "description": "JSON list of { id, on, types } in priority order. local reads lyrics files next to local songs and files chosen for a song; kopuz, lrclib, paxsenix, lyricsplus and unison are network sources. Migrated from \"sources\" on first run; \"sources\" stays as a fallback for one release."
+    },
+    "aiProviders": {
+      "type": "string",
+      "default": "[{\"id\":\"google\",\"on\":true,\"model\":\"\",\"baseUrl\":\"\"},{\"id\":\"bing\",\"on\":false,\"model\":\"\",\"baseUrl\":\"\"},{\"id\":\"deepl\",\"on\":false,\"model\":\"\",\"baseUrl\":\"\"},{\"id\":\"gemini\",\"on\":false,\"model\":\"\",\"baseUrl\":\"\"},{\"id\":\"anthropic\",\"on\":false,\"model\":\"\",\"baseUrl\":\"\"},{\"id\":\"openai\",\"on\":false,\"model\":\"\",\"baseUrl\":\"\"},{\"id\":\"groq\",\"on\":false,\"model\":\"\",\"baseUrl\":\"\"},{\"id\":\"openrouter\",\"on\":false,\"model\":\"\",\"baseUrl\":\"\"},{\"id\":\"perplexity\",\"on\":false,\"model\":\"\",\"baseUrl\":\"\"},{\"id\":\"nim\",\"on\":false,\"model\":\"\",\"baseUrl\":\"\"},{\"id\":\"paxsenix-ai\",\"on\":false,\"model\":\"\",\"baseUrl\":\"\"},{\"id\":\"ollama\",\"on\":false,\"model\":\"\",\"baseUrl\":\"\"},{\"id\":\"lmstudio\",\"on\":false,\"model\":\"\",\"baseUrl\":\"\"},{\"id\":\"local\",\"on\":false,\"model\":\"\",\"baseUrl\":\"\"}]",
+      "label": "AI providers (order = fallback)",
+      "description": "JSON list of { id, on, model, baseUrl } in fallback order. When a provider is rate limited, refuses or is unreachable, the next enabled one is tried. Migrated from aiProvider, aiModel and aiBaseUrl on first run, which stay as a fallback for one release."
+    },
+    "aiKeys": {
+      "type": "string",
+      "secret": true,
+      "default": "{}",
+      "label": "AI keys per provider",
+      "description": "JSON map of provider id to a list of keys. Keys are stored as plain text in KYopuz's own folder, are never logged, never sent to local servers, never exported and never written to SQLite. Migrated from aiKey on first run, which stays as a fallback for one release."
+    },
+    "railMode": {
+      "type": "select",
+      "default": "auto",
+      "options": [
+        { "value": "auto", "label": "Show on hover" },
+        { "value": "always", "label": "Always show" }
+      ],
+      "label": "Controls",
+      "description": "The buttons at the right of the view (Synced, Convert, Settings and the rest). Show on hover: they appear while the pointer is over them or beside them at the right edge, and hide a second after it leaves. Always show: they stay on screen."
+    },
+    "showSources": {
+      "type": "boolean",
+      "default": true,
+      "label": "Show sources",
+      "description": "A small line at the bottom left with where the lyrics and the translation came from. Click it to change the lyric source for this song. It shows when the pointer is at the bottom left."
+    },
+    "contentWidth": {
+      "type": "number",
+      "default": 82,
+      "min": 50,
+      "max": 100,
+      "step": 1,
+      "label": "Content width (%)",
+      "description": "How much of the view the lyric text spans. 82 keeps the current look."
+    },
+    "originalWeight": {
+      "type": "number",
+      "default": 600,
+      "min": 300,
+      "max": 900,
+      "step": 100,
+      "label": "Lyrics weight",
+      "description": "Font weight of the lyric lines. 400 is regular, 600 the usual look, 700 bold."
+    },
+    "pronunciationScale": {
+      "type": "number",
+      "default": 70,
+      "min": 40,
+      "max": 100,
+      "step": 5,
+      "label": "Pronunciation size (%)"
+    },
+    "pronunciationOpacity": {
+      "type": "number",
+      "default": 68,
+      "min": 20,
+      "max": 100,
+      "step": 4,
+      "label": "Pronunciation opacity (%)"
+    },
+    "translationOpacity": {
+      "type": "number",
+      "default": 80,
+      "min": 20,
+      "max": 100,
+      "step": 4,
+      "label": "Translation opacity (%)"
+    },
+    "preloadNext": {
+      "type": "select",
+      "default": "off",
+      "options": [
+        { "value": "off", "label": "Off" },
+        { "value": "lyrics", "label": "Lyrics" },
+        { "value": "both", "label": "Lyrics and translation" }
+      ],
+      "label": "Preload the next song",
+      "description": "One lookup for the next song on a track change, with no rendering, so it opens at once. Lyrics and translation also fetches its translation, which spends AI credit."
+    },
+    "seekLead": {
+      "type": "number",
+      "default": 0,
+      "min": 0,
+      "max": 1000,
+      "step": 50,
+      "label": "Lead when a line is clicked (ms)",
+      "description": "Start this much early when a lyric line is clicked, so the line is already singing. 0 keeps the current behaviour."
+    }
+  }
+}
