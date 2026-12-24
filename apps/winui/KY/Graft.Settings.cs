@@ -136,6 +136,8 @@ internal static partial class Graft
     private static Queue<UIElement> Below(StackPanel body)
     {
         var later = new Queue<UIElement>();
+        // An element says it is loaded from the moment it is put in, so who is new is kept here.
+        var fresh = body.Children.Where(child => Seen.TryAdd(child, child)).ToHashSet();
         ScrollViewer? view = null;
         for (DependencyObject? at = body; at is not null && view is null; at = VisualTreeHelper.GetParent(at)) view = at as ScrollViewer;
         // Read further down already, it must not jump.
@@ -144,8 +146,8 @@ internal static partial class Graft
         var room = view.ActualHeight - (KyLook.On ? 190 : 110);
         foreach (var child in body.Children)
         {
-            // What is up already, as while a word is looked for, stays up.
-            if (child.Visibility != Visibility.Visible || child is not FrameworkElement { IsLoaded: false }) continue;
+            // What was up already, as while a word is looked for, stays up.
+            if (!fresh.Contains(child) || child.Visibility != Visibility.Visible) continue;
             if (room <= 0) later.Enqueue(child);
             else room -= child switch { Border { Tag: SectionHead } => 40, Border { Child: Grid } => 60, TextBlock => KyLook.On ? 0 : 40, _ => 240 };
         }
@@ -181,6 +183,7 @@ internal static partial class Graft
 
     /// <summary>The rows in our own shape already; the app makes new ones each time.</summary>
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Border, object> Shaped = new();
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<UIElement, object> Seen = new();
 
     private static void Ready(UIElement child)
     {
