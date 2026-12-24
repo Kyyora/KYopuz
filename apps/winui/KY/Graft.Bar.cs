@@ -23,8 +23,8 @@ internal static partial class Graft
         Paint(wash, (Border.BackgroundProperty, "Background", "KyBar"));
         root.Children.Insert(0, wash);
 
-        centre.MaxWidth = 640;
-        void Widths(double width) => centre.Width = new GridLength(Math.Clamp(width * (width >= 1200 ? .4 : .28), 232, 640));
+        centre.MaxWidth = look.Bar == LookBar.Line ? double.PositiveInfinity : 640;
+        void Widths(double width) => centre.Width = look.Bar == LookBar.Line ? new GridLength(0) : new GridLength(Math.Clamp(width * (width >= 1200 ? .4 : .28), 232, 640));
         bar.SizeChanged += (_, args) => Widths(args.NewSize.Width);
         Widths(1600);
 
@@ -40,6 +40,9 @@ internal static partial class Graft
         Letter(Part<TextBlock>(bar, "TitleText"), 14, FontWeights.Bold, 20);
         Ink(Part<TextBlock>(bar, "TitleText"), "KyStrong");
         Letter(Part<TextBlock>(bar, "ArtistText"), 12, line: 16);
+        // Round corners would cut the first and the last letter of bare words.
+        foreach (var link in new[] { "TitleLink", "ArtistLink" })
+            if (look.Tonal && Part<HyperlinkButton>(bar, link) is { } words) words.CornerRadius = new CornerRadius(0);
         var heart = Part<ToggleButton>(bar, "FavoriteButton");
         Round(heart, 36, 16, "RoundToggle");
 
@@ -92,6 +95,42 @@ internal static partial class Graft
         // A button a newer version brings stands before the menu rather than nowhere.
         foreach (var stranger in strangers) extras.Children.Insert(Math.Max(0, extras.Children.Count - 2), stranger);
         bar.SizeChanged += (_, args) => volume.ShowSlider = args.NewSize.Width >= 900;
+        if (look.ToolsLast && look.Bar == LookBar.Middle && Part<ColumnDefinition>(bar, "RightColumn") is { } side)
+        {
+            // Six tools beside the volume: its line gives way before anything is cut off at the column's edge.
+            void Room() => Do("bar room", () =>
+            {
+                if (side.Width.IsAuto || side.ActualWidth <= 0) return;
+                var others = extras.Children.OfType<FrameworkElement>().Where(piece => piece != volume && piece.Visibility == Visibility.Visible).Sum(piece => piece.ActualWidth + extras.Spacing);
+                var line = side.ActualWidth - others - 42;
+                volume.ShowSlider = line >= 56;
+                if (line >= 56) volume.SliderWidth = Math.Min(108, line);
+            });
+            bar.SizeChanged += (_, _) => bar.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, Room);
+            extras.SizeChanged += (_, _) => bar.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, Room);
+        }
+        if (look.ToolsLast && Part<FontIcon>(bar, "DevicesGlyph") is { } output)
+        {
+            // The app inks this one itself; where it means nothing by it, it is as quiet as the others.
+            void Hush()
+            {
+                if (output.Foreground is Microsoft.UI.Xaml.Media.SolidColorBrush lit && Theme.Brush("TextFillColorPrimaryBrush") is Microsoft.UI.Xaml.Media.SolidColorBrush ink
+                    && Theme.Brush("TextFillColorSecondaryBrush") is Microsoft.UI.Xaml.Media.SolidColorBrush quiet && lit.Color == ink.Color && quiet.Color != ink.Color) output.Foreground = quiet;
+            }
+            output.RegisterPropertyChangedCallback(IconElement.ForegroundProperty, (_, _) => Hush());
+            Hush();
+        }
+
+        if (look.Bar == LookBar.Line) InLine(bar, root, meta, extras, heart);
+        if (look.Floats)
+        {
+            root.Margin = new Thickness(12, 8, 12, 12);
+            root.CornerRadius = new CornerRadius(28);
+            root.BorderThickness = new Thickness(0);
+            root.Padding = new Thickness(24, 0, 20, 0);
+            wash.Margin = new Thickness(-24, 0, -20, 0);
+            if (Part<Button>(bar, "CoverButton") is { } front) front.CornerRadius = new CornerRadius(12);
+        }
 
         // The mini player has no button here in the GPUI app; it is in the menu.
         if (!look.ToolsLast && Part<MenuFlyout>(bar, "MoreMenu") is { } menu)
@@ -104,6 +143,75 @@ internal static partial class Graft
                 menu.Items.Insert(1, new MenuFlyoutSeparator());
             });
     });
+
+    /// <summary>Everything in one row: the buttons, the cover, the song's one line over its time, then the tools.</summary>
+    private static void InLine(PlayerBar bar, Grid root, Grid meta, StackPanel extras, ToggleButton? heart)
+    {
+        foreach (var old in root.Children.OfType<KyTransport>().ToList()) root.Children.Remove(old);
+        if (Part<ColumnDefinition>(bar, "LeftColumn") is not { } left || Part<ColumnDefinition>(bar, "RightColumn") is not { } right
+            || Part<HyperlinkButton>(bar, "TitleLink") is not { } title || Part<HyperlinkButton>(bar, "ArtistLink") is not { } artist || Holder(meta, title) is not StackPanel lines) return;
+        static Border Rule()
+        {
+            var rule = new Border { Width = 1, Height = 20, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 12, 0) };
+            Paint(rule, (Border.BackgroundProperty, "Background", "KyEdge"));
+            return rule;
+        }
+        root.ColumnSpacing = 0;
+        Free(meta, heart);
+        root.Children.Remove(meta);
+        root.Children.Remove(extras);
+        var row = new Grid();
+        foreach (var width in new[] { GridLength.Auto, GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto, GridLength.Auto }) row.ColumnDefinitions.Add(new ColumnDefinition { Width = width });
+        var at = 0;
+        var tools = Rule();
+        foreach (var piece in new FrameworkElement[] { new KyTransport { Size = TransportSize.Bar, Buttons = true, VerticalAlignment = VerticalAlignment.Center }, Rule(), meta, tools, extras })
+        {
+            Grid.SetColumn(piece, at++);
+            Grid.SetRow(piece, 0);
+            row.Children.Add(piece);
+        }
+        Grid.SetColumnSpan(row, 3);
+        root.Children.Add(row);
+
+        if (Part<Button>(bar, "CoverButton") is { } cover)
+        {
+            cover.Width = cover.Height = 44;
+            cover.CornerRadius = new CornerRadius(4);
+        }
+        meta.HorizontalAlignment = HorizontalAlignment.Stretch;
+        meta.ColumnSpacing = 12;
+        lines.Children.Clear();
+        lines.Spacing = 1;
+        var said = new Grid { ColumnSpacing = 8 };
+        said.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        said.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        said.ColumnDefinitions.Add(new ColumnDefinition());
+        var dash = new TextBlock { Text = "—", FontSize = 11, VerticalAlignment = VerticalAlignment.Center };
+        Ink(dash, "KyFaint");
+        Grid.SetColumn(dash, 1);
+        Grid.SetColumn(artist, 2);
+        foreach (var piece in new UIElement[] { title, dash, artist }) said.Children.Add(piece);
+        title.VerticalAlignment = artist.VerticalAlignment = VerticalAlignment.Center;
+        Letter(Part<TextBlock>(bar, "TitleText"), 12, FontWeights.SemiBold, 16);
+        Letter(Part<TextBlock>(bar, "ArtistText"), 11, line: 16);
+        said.SizeChanged += (_, args) => title.MaxWidth = Math.Max(60, args.NewSize.Width * .65);
+        lines.Children.Add(said);
+        lines.Children.Add(new KyTransport { Size = TransportSize.Bar, Buttons = false });
+        if (heart is not null)
+        {
+            Round(heart, 32, 12);
+            extras.Children.Insert(0, heart);
+        }
+        extras.HorizontalAlignment = HorizontalAlignment.Right;
+        // The app gives its three columns widths of their own with every size of the window.
+        void Whole()
+        {
+            if (left.MinWidth != 0) left.MinWidth = 0;
+            if (!right.Width.IsAuto || right.MinWidth != 0) (right.Width, right.MinWidth) = (GridLength.Auto, 0);
+        }
+        bar.SizeChanged += (_, _) => Whole();
+        Whole();
+    }
 
     private static void Quiet(Control? button) => Paint(button, (Control.ForegroundProperty, "Foreground", "TextFillColorSecondaryBrush"));
 

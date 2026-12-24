@@ -178,7 +178,7 @@ internal static partial class Graft
         names.Spacing = 0;
         var picture = new FontIcon { Glyph = "\uEC05", FontSize = 24, Margin = new Thickness(0, 0, 0, 4) };
         Paint(picture, (IconElement.ForegroundProperty, "Foreground", "AccentTextFillColorSecondaryBrush"));
-        texts[0].Height = 36;
+        texts[0].Height = Looks.Now.TitleBox;
         var about = new TextBlock { Text = WireText.T("Tune in to live internet radio streams"), FontSize = 14, LineHeight = 22 };
         Ink(about, "TextFillColorSecondaryBrush");
         names.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children = { picture, texts[0] } });
@@ -335,7 +335,7 @@ internal static partial class Graft
     // ---- Genres on Discover ----
 
     /// <summary>"Browse Genres": the library's genres as wide cards, each with a cover from among its songs.</summary>
-    private static void Genres(DiscoverPage page, StackPanel stack)
+    private static void Genres(KopuzPage page, StackPanel stack)
     {
         var heading = new TextBlock { Text = WireText.T("Browse Genres"), Style = Look("SectionTitle") };
         var grid = new Grid { ColumnSpacing = 16, RowSpacing = 16, Margin = new Thickness(0, 18, 0, 0) };

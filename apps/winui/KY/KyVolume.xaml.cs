@@ -87,11 +87,12 @@ public sealed partial class KyVolume : UserControl
 
     private void ApplyLayout()
     {
-        VolumeRoot.MaxWidth = _wide ? 288 : double.PositiveInfinity;
+        var left = Looks.Now.PlayerLeft;
+        VolumeRoot.MaxWidth = _wide && !left ? 288 : double.PositiveInfinity;
         SliderColumn.Width = _wide ? new GridLength(1, GridUnitType.Star) : GridLength.Auto;
         if (_wide) VolumeSlider.Width = double.NaN;
         VolumeSlider.Visibility = _showSlider ? Visibility.Visible : Visibility.Collapsed;
-        Spacer.Visibility = _wide && _showSlider ? Visibility.Visible : Visibility.Collapsed;
+        Spacer.Visibility = _wide && _showSlider && !left ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void OnDaemonChanged(object? sender, PropertyChangedEventArgs args)

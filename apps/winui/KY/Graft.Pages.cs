@@ -79,7 +79,7 @@ internal static partial class Graft
         {
             var child = VisualTreeHelper.GetChild(root, index);
             if (child is ItemsStackPanel or ItemsWrapGrid or ItemsRepeater or Controls.Shelf or SelectorItem) continue;
-            if (child is TextBlock block && ReferenceEquals(block.Style, title)) Letter(block, Looks.Now.Title, FontWeights.SemiBold, 36);
+            if (child is TextBlock block && ReferenceEquals(block.Style, title)) Letter(block, Looks.Now.Title, Looks.Now.TitleWeight, 36);
             Titles(child);
         }
     }
@@ -148,7 +148,7 @@ internal static partial class Graft
         }
 
         var library = new TextBlock { Text = WireText.T("Your Library"), Style = Look("PageTitle"), Height = 36 };
-        piece.Title.Height = 36;
+        piece.Title.Height = Looks.Now.TitleBox;
         Letter(piece.Count, 14);
         piece.Count.VerticalAlignment = VerticalAlignment.Bottom;
         piece.Count.Margin = new Thickness(0, 0, 0, 5);
@@ -161,6 +161,24 @@ internal static partial class Graft
         shelf.Margin = new Thickness(0, 13, 0, 0);
         Grid.SetRow(shelf, 2);
         top.Children.Add(shelf);
+
+        // The old app's library has cards with its numbers instead, and its list beside the page leads to the rest.
+        var own = Looks.Now.Nav == LookNav.List;
+        var numbers = own ? Numbers() : null;
+        if (numbers is not null)
+        {
+            Grid.SetRow(numbers.Row, 2);
+            Grid.SetColumnSpan(numbers.Row, 2);
+            top.Children.Add(numbers.Row);
+        }
+        if (Looks.Now.Eyebrows)
+        {
+            var word = Eyebrow("Library");
+            word.VerticalAlignment = VerticalAlignment.Top;
+            word.Margin = new Thickness(0, -13, 0, 0);
+            Grid.SetRow(word, 1);
+            top.Children.Add(word);
+        }
 
         var tools = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
         foreach (var tool in piece.Tools)
@@ -190,10 +208,17 @@ internal static partial class Graft
         {
             var section = page.Section;
             var inside = section is "Songs" or "Albums" or "Artists" or "Playlists" or "Genres";
-            library.Visibility = shelf.Visibility = inside ? Visibility.Visible : Visibility.Collapsed;
-            piece.Title.Visibility = piece.Count.Visibility = inside ? Visibility.Collapsed : Visibility.Visible;
+            var whole = inside && (!own || section == "Songs");
+            library.Visibility = whole ? Visibility.Visible : Visibility.Collapsed;
+            shelf.Visibility = inside && !own ? Visibility.Visible : Visibility.Collapsed;
+            piece.Title.Visibility = piece.Count.Visibility = whole ? Visibility.Collapsed : Visibility.Visible;
+            if (numbers is not null)
+            {
+                numbers.Row.Visibility = whole ? Visibility.Visible : Visibility.Collapsed;
+                numbers.Show();
+            }
             // The facets need the whole line in a narrow window.
-            var under = inside && !narrow;
+            var under = inside && !narrow && !own;
             Grid.SetRow(tools, under ? 2 : 1);
             Grid.SetColumnSpan(shelf, narrow ? 2 : 1);
             tools.VerticalAlignment = under ? VerticalAlignment.Bottom : VerticalAlignment.Center;
@@ -243,9 +268,73 @@ internal static partial class Graft
         };
     }
 
+    private sealed record NumberCards(Grid Row, Action Show);
+
+    /// <summary>How much of each there is, on cards that open it.</summary>
+    private static NumberCards Numbers()
+    {
+        var row = new Grid { ColumnSpacing = 16, RowSpacing = 16, Margin = new Thickness(0, 24, 0, 8) };
+        var cards = new List<(string Tag, Button Card, TextBlock Value)>();
+        foreach (var (tag, label, glyph) in new[] { ("Songs", "Tracks", "\uE8D6"), ("Albums", "Albums", "\uE93C"), ("Artists", "Artists", "\uE77B"), ("Playlists", "Playlists", "\uE8FD"), ("Genres", "Genres", "\uE8EC") })
+        {
+            var icon = new FontIcon { Glyph = glyph, FontSize = 18 };
+            Paint(icon, (IconElement.ForegroundProperty, "Foreground", "KyCaption"));
+            var box = new Border { Width = 44, Height = 44, CornerRadius = new CornerRadius(8), Child = icon };
+            Paint(box, (Border.BackgroundProperty, "Background", "KyFill"));
+            var name = new TextBlock { Text = WireText.T(label), FontSize = 12, FontWeight = FontWeights.Medium, TextTrimming = TextTrimming.CharacterEllipsis };
+            Ink(name, "TextFillColorTertiaryBrush");
+            var value = new TextBlock { FontSize = 24, FontWeight = FontWeights.SemiBold, LineHeight = 30 };
+            Ink(value, "TextFillColorPrimaryBrush");
+            var face = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14, Children = { box, new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { name, value } } } };
+            var card = new Button
+            {
+                Style = Look("RoundButton"), Width = double.NaN, Height = 84, CornerRadius = new CornerRadius(12), Padding = new Thickness(16, 0, 8, 0), BorderThickness = new Thickness(1), Content = face,
+                HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left, VerticalContentAlignment = VerticalAlignment.Center,
+            };
+            Paint(card, (Control.BorderBrushProperty, "BorderBrush", "KyHairline"));
+            card.Click += (_, _) => Session.Window.KyGo(tag);
+            cards.Add((tag, card, value));
+            row.Children.Add(card);
+        }
+        void Lay()
+        {
+            var shown = cards.Where(card => card.Card.Visibility == Visibility.Visible).ToList();
+            var fit = row.ActualWidth <= 0 ? shown.Count : Math.Clamp((int)((row.ActualWidth + 16) / 196), 1, shown.Count);
+            // Five that need a second row stand three and two.
+            if (fit < shown.Count) fit = Math.Min(fit, (shown.Count + 1) / 2);
+            if (row.ColumnDefinitions.Count != fit)
+            {
+                row.ColumnDefinitions.Clear();
+                for (var column = 0; column < fit; column++) row.ColumnDefinitions.Add(new ColumnDefinition());
+            }
+            row.RowDefinitions.Clear();
+            for (var line = 0; line * fit < shown.Count; line++) row.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            for (var at = 0; at < shown.Count; at++)
+            {
+                Grid.SetColumn(shown[at].Card, at % fit);
+                Grid.SetRow(shown[at].Card, at / fit);
+            }
+        }
+        row.SizeChanged += (_, args) =>
+        {
+            if (Math.Abs(args.NewSize.Width - args.PreviousSize.Width) > .5) Do("numbers", Lay);
+        };
+        void Show()
+        {
+            foreach (var (tag, card, value) in cards)
+            {
+                value.Text = (tag switch { "Playlists" => (uint)Session.Playlists.Playlists.Count, "Genres" => (uint)Session.Genres.Count, _ => Totals.GetValueOrDefault(tag) }).ToString("N0");
+                if (tag == "Genres") card.Visibility = Session.HasGenres ? Visibility.Visible : Visibility.Collapsed;
+            }
+            Lay();
+        }
+        return new NumberCards(row, Show);
+    }
+
     /// <summary>The GPUI app's segmented box around a few choices.</summary>
     private static Border Segments(double corner, params Button[] choices)
     {
+        if (Looks.Now.Tonal) corner = 19;
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
         foreach (var choice in choices) row.Children.Add(choice);
         var box = new Border
@@ -259,6 +348,7 @@ internal static partial class Graft
     /// <summary>One choice of a segmented box, lit by <see cref="Choose"/>.</summary>
     private static Button Segment(string? glyph, string label, double corner, Action click)
     {
+        if (Looks.Now.Tonal) corner = 14;
         var face = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 7, VerticalAlignment = VerticalAlignment.Center };
         if (glyph is not null) face.Children.Add(new FontIcon { Glyph = glyph, FontSize = 13 });
         face.Children.Add(new TextBlock { Text = WireText.T(label), FontSize = 12, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
@@ -272,7 +362,7 @@ internal static partial class Graft
     private static void Choose(Button button, bool on)
     {
         button.Style = Dress("Button", Look("RoundButton"),
-            (Control.BackgroundProperty, "Background", on ? "KyLit" : "KyClear"),
+            (Control.BackgroundProperty, "Background", on ? Looks.Now.Tonal ? "KyTone" : "KyLit" : "KyClear"),
             (Control.ForegroundProperty, "Foreground", on ? "TextFillColorPrimaryBrush" : "KyFaint"));
         AutomationProperties.SetItemStatus(button, on ? "Selected" : "");
     }
@@ -400,7 +490,7 @@ internal static partial class Graft
             Pill(customize, 24, 14, 12, 13, 8);
             customize.VerticalAlignment = VerticalAlignment.Top;
         }
-        if (Looks.Now.HomeTitle > 0) Homed(page, list);
+        if (Looks.Now.Nav == LookNav.List) Homed(page, list);
         if (list.Header is StackPanel head)
         {
             head.Spacing = 48;
@@ -419,9 +509,9 @@ internal static partial class Graft
     private static void Homed(HomePage page, ListView list)
     {
         if (list.Header is not StackPanel head) return;
-        var title = new TextBlock { Text = WireText.T("Home"), FontSize = Looks.Now.HomeTitle, FontWeight = FontWeights.ExtraBold, LineHeight = 40, VerticalAlignment = VerticalAlignment.Center };
+        var title = new TextBlock { Text = Looks.Now.HomeTitle > 0 ? WireText.T("Home") : "", FontSize = Math.Max(24, Looks.Now.HomeTitle), FontWeight = Looks.Now.Tonal ? FontWeights.Normal : FontWeights.ExtraBold, LineHeight = 40, VerticalAlignment = VerticalAlignment.Center };
         AutomationProperties.SetHeadingLevel(title, AutomationHeadingLevel.Level1);
-        var top = new Grid { Margin = new Thickness(32, 0, 32, 0), Children = { title } };
+        var top = new Grid { Margin = new Thickness(32, 0, 32, -28), Children = { title } };
         if (Part<Button>(page, "CustomizeButton") is { } customize)
         {
             // Its line held the greeting as well, and is empty without them.
@@ -578,17 +668,19 @@ internal static partial class Graft
         var columns = 0;
         grid.SizeChanged += (_, args) => Lay(args.NewSize.Width);
         Lay(1336);
-        return new StackPanel { Margin = new Thickness(32, 0, 32, 0), Children = { heading, grid } };
+        var whole = new StackPanel { Margin = new Thickness(32, 0, 32, 0), Children = { heading, grid } };
+        if (Looks.Now.Eyebrows) whole.Children.Insert(0, Eyebrow("Music"));
+        return whole;
 
         void Lay(double width)
         {
-            var fit = Math.Clamp((int)((width + 16) / 316), 1, 3);
+            var fit = Math.Clamp((int)((width + 16) / (Looks.Now.BigCards ? 366 : 316)), 1, 3);
             if (fit == columns) return;
             columns = fit;
             grid.ColumnDefinitions.Clear();
             grid.RowDefinitions.Clear();
             for (var column = 0; column < fit; column++) grid.ColumnDefinitions.Add(new ColumnDefinition());
-            for (var row = 0; row * fit < cards.Count; row++) grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(70) });
+            for (var row = 0; row * fit < cards.Count; row++) grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(Looks.Now.BigCards ? 82 : 70) });
             for (var at = 0; at < cards.Count; at++)
             {
                 Grid.SetColumn(cards[at], at % fit);
@@ -614,6 +706,14 @@ internal static partial class Graft
         Grid.SetColumn(words, 1);
         inside.Children.Add(frame);
         inside.Children.Add(words);
+        if (Looks.Now.BigCards)
+        {
+            (frame.Width, frame.Height, frame.CornerRadius) = (80, 80, new CornerRadius(11, 0, 0, 11));
+            Art.SetSize(cover, 160);
+            inside.Padding = new Thickness(0, 0, 60, 0);
+            inside.ColumnSpacing = 16;
+            by.FontSize = 12;
+        }
         var open = new Button
         {
             Style = Look("RoundButton"), Width = double.NaN, Height = double.NaN, CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(1), Content = inside,
@@ -669,7 +769,7 @@ internal static partial class Graft
     private static void Dots(TextBlock? meta)
     {
         if (meta is null) return;
-        Letter(meta, 16, line: 26);
+        Letter(meta, Looks.Now.Pills ? 14 : 16, line: 26);
         void Widen()
         {
             if (meta.Text.Contains(" · ", StringComparison.Ordinal)) meta.Text = meta.Text.Replace(" · ", "\u2003\u2002•\u2003\u2002");
@@ -682,6 +782,11 @@ internal static partial class Graft
     private static void Big(Button? button, string label, double side, double glyph, string? code, bool accent = false, bool ring = false)
     {
         if (button is null) return;
+        if (Looks.Now.Pills)
+        {
+            Small(button, label, code, accent);
+            return;
+        }
         var icon = button.Content as FontIcon ?? (button.Content as StackPanel)?.Children.OfType<FontIcon>().FirstOrDefault();
         button.Content = new FontIcon { Glyph = code ?? icon?.Glyph ?? "" };
         Round(button, side, glyph, "RoundButton");
@@ -699,6 +804,43 @@ internal static partial class Graft
         else Quiet(button);
         AutomationProperties.SetName(button, WireText.T(label));
         ToolTipService.SetToolTip(button, WireText.T(label));
+    }
+
+    /// <summary>The same in the slim old look: words on pills for the two ways to play, small rings for the rest.</summary>
+    private static void Small(Button button, string label, string? code, bool accent)
+    {
+        var icon = button.Content as FontIcon ?? (button.Content as StackPanel)?.Children.OfType<FontIcon>().FirstOrDefault();
+        var glyph = new FontIcon { Glyph = code ?? icon?.Glyph ?? "" };
+        var words = label is "Play" or "Shuffle";
+        Round(button, 36, 14, "RoundButton");
+        button.VerticalAlignment = VerticalAlignment.Center;
+        if (words)
+        {
+            glyph.FontSize = 11;
+            button.Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { glyph, new TextBlock { Text = WireText.T(label), FontSize = 13, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center } } };
+            button.Width = double.NaN;
+            button.Padding = new Thickness(18, 0, 18, 0);
+            Paint(button, (Control.BackgroundProperty, "Background", accent ? "AccentFillColorDefaultBrush" : "KyChosen"), (Control.ForegroundProperty, "Foreground", accent ? "TextOnAccentFillColorPrimaryBrush" : "AccentTextFillColorPrimaryBrush"));
+        }
+        else
+        {
+            button.Content = glyph;
+            glyph.FontSize = 13;
+            button.BorderThickness = new Thickness(1);
+            Paint(button, (Control.BackgroundProperty, "Background", "KyClear"), (Control.BorderBrushProperty, "BorderBrush", "KyEdge"), (Control.ForegroundProperty, "Foreground", "TextFillColorSecondaryBrush"));
+        }
+        AutomationProperties.SetName(button, WireText.T(label));
+        ToolTipService.SetToolTip(button, WireText.T(label));
+    }
+
+    /// <summary>A record of its own ground around an album's or an artist's head.</summary>
+    private static Thickness Raise(Grid head, double foot)
+    {
+        if (!Looks.Now.Tonal) return new Thickness(32, 32, 32, foot);
+        head.Margin = new Thickness(24, 24, 24, foot > 0 ? 24 : 0);
+        head.CornerRadius = new CornerRadius(28);
+        Paint(head, (Panel.BackgroundProperty, "Background", "KyFill"));
+        return new Thickness(24);
     }
 
     /// <summary>The commands beside the words, or under them when the page is narrow.</summary>
@@ -742,7 +884,7 @@ internal static partial class Graft
         }
         facts.Spacing = 16;
         facts.Margin = new Thickness(0, 0, 0, -5);
-        title.FontWeight = FontWeights.SemiBold;
+        title.FontWeight = Looks.Now.TitleWeight;
         Dots(Part<TextBlock>(page, "MetaText"));
 
         row.Children.Remove(commands);
@@ -787,9 +929,9 @@ internal static partial class Graft
             width = now;
             var side = Math.Min(Looks.Now.DetailCover, now < 640 ? 140 : now < 900 ? 184 : 256);
             cover.Width = cover.Height = side;
-            head.Padding = new Thickness(32, 32, 32, Album() ? 48 : 32);
+            head.Padding = Raise(head, Album() ? 48 : 32);
             filter.HorizontalAlignment = HorizontalAlignment.Stretch;
-            Seat(head, facts, commands, now < 1000);
+            Seat(head, facts, commands, Looks.Now.Pills || now < 1000);
             list.Padding = new Thickness(Beside(now), 0, Beside(now), 0);
             Shape();
             Name();
@@ -810,7 +952,7 @@ internal static partial class Graft
         facts.VerticalAlignment = VerticalAlignment.Bottom;
         facts.Spacing = 16;
         facts.Margin = new Thickness(0, 0, 0, -5);
-        name.FontWeight = FontWeights.SemiBold;
+        name.FontWeight = Looks.Now.TitleWeight;
         Dots(Part<TextBlock>(page, "MetaText"));
 
         commands.Margin = new Thickness(0);
@@ -871,8 +1013,8 @@ internal static partial class Graft
             var side = Math.Min(Looks.Now.DetailCover, now < 640 ? 140 : now < 900 ? 184 : 256);
             portrait.Width = portrait.Height = side;
             portrait.CornerRadius = new CornerRadius(side / 2.0);
-            head.Padding = new Thickness(32, 32, 32, 0);
-            Seat(head, facts, commands, now < 1000);
+            head.Padding = Raise(head, 0);
+            Seat(head, facts, commands, Looks.Now.Pills || now < 1000);
             list.Padding = new Thickness(Beside(now), 0, Beside(now), 32);
             Name();
         };

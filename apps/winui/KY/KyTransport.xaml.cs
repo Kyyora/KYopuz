@@ -98,6 +98,24 @@ public sealed partial class KyTransport : UserControl
         }
     }
 
+    /// <summary>Only the buttons or only the line, for a bar that has them apart; null for both.</summary>
+    internal bool? Buttons { get; set; }
+
+    /// <summary>Shuffle and repeat at the two ends of the row, as the old app's full player has them.</summary>
+    private void Spread(bool apart)
+    {
+        if (ButtonsRow.Parent is not Grid whole) return;
+        foreach (var (button, side, at) in new (Control, HorizontalAlignment, int)[] { (ShuffleButton, HorizontalAlignment.Left, 0), (RepeatButton, HorizontalAlignment.Right, ButtonsRow.Children.Count) })
+        {
+            if (apart == whole.Children.IndexOf(button) >= 0) continue;
+            (apart ? (Panel)ButtonsRow : whole).Children.Remove(button);
+            if (apart) whole.Children.Add(button);
+            else ButtonsRow.Children.Insert(Math.Min(at == 0 ? 0 : ButtonsRow.Children.Count, ButtonsRow.Children.Count), button);
+            button.HorizontalAlignment = apart ? side : HorizontalAlignment.Center;
+            Grid.SetRow(button, Grid.GetRow(ButtonsRow));
+        }
+    }
+
     /// <summary>False while its host is hidden, so its clock stops.</summary>
     public bool Active
     {
@@ -134,6 +152,23 @@ public sealed partial class KyTransport : UserControl
         SeekRow.ColumnDefinitions[0].MinWidth = SeekRow.ColumnDefinitions[2].MinWidth = bar ? 44 : 20;
         Elapsed.FontSize = Duration.FontSize = 11;
         SeekRow.Margin = bar ? new Thickness(0, 8, 0, 0) : new Thickness(0, 0, 0, _size == TransportSize.Hero ? 16 : 10);
+        if (Buttons is { } only)
+        {
+            SeekRow.Visibility = only ? Visibility.Collapsed : Visibility.Visible;
+            ButtonsRow.Visibility = only ? Visibility.Visible : Visibility.Collapsed;
+            SeekRow.Margin = new Thickness(0);
+        }
+        if (Looks.Now.PlayerLeft && Buttons is null) Spread(_size == TransportSize.Hero);
+        if (Looks.Now.Thick)
+        {
+            ToggleButton.Width = Math.Round(play * 1.4);
+            ToggleButton.Height = Math.Round(play * 1.1);
+            ToggleButton.CornerRadius = new CornerRadius(16);
+            ToggleGlyph.FontSize = playGlyph * .8;
+            BufferedTrack.Height = 12;
+            BufferedTrack.CornerRadius = new CornerRadius(6);
+            if (bar) SeekRow.Margin = new Thickness(0, 4, 0, 0);
+        }
         Tint();
     }
 
@@ -144,6 +179,9 @@ public sealed partial class KyTransport : UserControl
         ShuffleButton.Foreground = RepeatButton.Foreground = Elapsed.Foreground = Duration.Foreground = Named("TextFillColorSecondaryBrush");
         PreviousButton.Foreground = NextButton.Foreground = Named((_size == TransportSize.Hero || Looks.Now.InkLine) && KyLook.On ? "TextFillColorSecondaryBrush" : "TextFillColorPrimaryBrush");
         SeekBar.Foreground = Named((_size == TransportSize.Bar || KyLook.On) && !Looks.Now.InkLine ? "AccentFillColorDefaultBrush" : "KyStrong");
+        if (!Looks.Now.Thick) return;
+        ToggleButton.Background = Named("AccentFillColorDefaultBrush");
+        ToggleButton.Foreground = Named("TextOnAccentFillColorPrimaryBrush");
     }
 
     private static void SizeButton(Control button, FontIcon glyph, double size, double glyphSize)

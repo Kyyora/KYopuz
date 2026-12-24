@@ -273,7 +273,7 @@ internal static partial class Graft
         Column(cover, 1, HorizontalAlignment.Left);
         Column(lines, 1);
         var queued = false;
-        void Indent() => lines.Margin = new Thickness((cover.Visibility == Visibility.Visible ? queued ? 52 : 56 : 0) + (queued ? 14 : 0), 0, 0, 0);
+        void Indent() => lines.Margin = new Thickness((cover.Visibility == Visibility.Visible ? queued ? 52 : Looks.Now.RowCover + 16 : 0) + (queued ? 14 : 0), 0, 0, 0);
         cover.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => Indent());
         Indent();
         Column(Part<FrameworkElement>(row, "ArtistLink"), 2);
@@ -294,6 +294,22 @@ internal static partial class Graft
         Letter(length, 12);
         Ink(length, "KyFaint");
         if (Part<FontIcon>(row, "PlayingGlyph") is { } glyph) glyph.FontSize = 12;
+        if (Looks.Now.RowFades)
+        {
+            foreach (var (name, faint) in new[] { ("ArtistLink", .9), ("AlbumLink", .65) })
+            {
+                if (Part<HyperlinkButton>(row, name) is not { } link) continue;
+                Paint(link, (Control.ForegroundProperty, "Foreground", "KyFaint"));
+                link.Opacity = faint;
+            }
+            if (length is not null) length.Opacity = .65;
+        }
+        if (Looks.Now.Row != 56)
+        {
+            root.Height = Looks.Now.Row;
+            cover.Width = cover.Height = Looks.Now.RowCover;
+            foreach (var button in new Control?[] { heart, more }) if (button is not null) Round(button, 28, 12);
+        }
 
         // An album lists its artist beside every song, also when all are by the same one.
         var by = Part<HyperlinkButton>(row, "ArtistLink");
@@ -317,6 +333,7 @@ internal static partial class Graft
             if (!ReferenceEquals(item.Columns, TrackColumns.Queue)) return;
             queued = true;
             Gaps(0);
+            cover.Width = cover.Height = 40;
             // A heading over it may already have made it taller.
             if (root.Padding.Top == 0) root.Height = 60;
             root.ColumnDefinitions[0].Width = new GridLength(14);
@@ -562,8 +579,31 @@ internal static partial class Graft
             };
             header.LineHeight = 32;
             header.Margin = new Thickness(0, 5, 0, 0);
+            if (Looks.Now.Eyebrows && Holder(shelf.Content, header) is { } around)
+            {
+                var word = Eyebrow("");
+                shelf.DataContextChanged += (_, args) => word.Text = WireText.T(args.NewValue is ShelfModel { Title: var title } && title.Contains("rtist", StringComparison.Ordinal) ? "Artists" : "Music");
+                word.Text = WireText.T("Music");
+                if (around is StackPanel) around.Children.Insert(0, word);
+                else
+                {
+                    Grid.SetColumn(word, Grid.GetColumn(header));
+                    Grid.SetRow(word, Grid.GetRow(header));
+                    word.VerticalAlignment = VerticalAlignment.Top;
+                    word.Margin = new Thickness(0, -12, 0, 0);
+                    around.Children.Add(word);
+                }
+            }
         }
     });
+
+    /// <summary>The small word over a heading.</summary>
+    private static TextBlock Eyebrow(string text)
+    {
+        var word = new TextBlock { Text = WireText.T(text), FontSize = 10, FontWeight = FontWeights.Bold, LineHeight = 14, Opacity = .7, HorizontalAlignment = HorizontalAlignment.Left };
+        Ink(word, "KyFaint");
+        return word;
+    }
 
     /// <summary>One card and the gap after it, and what the strip's ends add to the cards' length.</summary>
     public const double ShelfSlot = 196, ShelfEnds = -16;

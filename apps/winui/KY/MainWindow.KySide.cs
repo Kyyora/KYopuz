@@ -15,12 +15,17 @@ namespace Kopuz;
 /// </summary>
 public sealed partial class MainWindow
 {
-    private sealed record SideEntry(string Tag, string Label, string Glyph, bool Library = false);
+    private sealed record SideEntry(string Tag, string Label, string Glyph, bool Library = false)
+    {
+        /// <summary>Under the line in a list with headings.</summary>
+        public bool Last => Tag is "Downloader" or "Hub";
+    }
 
+    /// <summary>A grouped list has a note for the library and a disc for the albums, the other one a book and a note.</summary>
     private static readonly SideEntry[] SideEntries =
     [
-        new("Home", "Home", "\uE80F"), new("Search", "Search", "\uE721"), new("Discover", "Discover", "\uE774"), new("Songs", "Library", "\uE8F1", true), new("Albums", "Albums", "\uE93C", true),
-        new("Artists", "Artists", "\uE77B", true), new("Playlists", "Playlists", "\uE8FD", true), new("Favorites", "Favorites", "\uEB51", true), new("Radio", "Radio", "\uEC05"),
+        new("Home", "Home", "\uE80F"), new("Search", "Search", "\uE721"), new("Discover", "Discover", "\uE774"), new("Songs", "Library", SideLook.Groups ? "\uE8D6" : "\uE8F1", true), new("Albums", "Albums", SideLook.Groups || Looks.Now.Tonal ? "\uE93C" : "\uE8D6", true),
+        new("Artists", "Artists", "\uE77B", true), new("Playlists", "Playlists", "\uE8FD", true), new("Favorites", "Favorites", "\uEB52", true), new("Radio", "Radio", "\uEC05"),
         new("Activity", "Activity", "\uE9D9", true), new("Downloader", "Downloads", "\uE896", true), new("Hub", "Kopuz Hub", "\uE753", true),
     ];
 
@@ -98,8 +103,8 @@ public sealed partial class MainWindow
 
         // ---- The foot ----
         var foot = new StackPanel { Padding = new Thickness(look.Edge, 8, look.Edge, look.Edge), Spacing = look.Gap };
-        if (look.Groups) foot.Children.Add(SideLine());
-        foot.Children.Add(SideButton(new("Settings", "Settings", "\uE713"), moves: false));
+        if (!look.Groups) foot.Children.Add(SideButton(new("Settings", "Settings", "\uE713"), moves: false));
+        else foot.Visibility = Visibility.Collapsed;
         Grid.SetRow(foot, 2);
         side.Children.Add(foot);
 
@@ -240,8 +245,12 @@ public sealed partial class MainWindow
             foreach (var library in new[] { false, true })
             {
                 parts.Children.Add(SideHeading(library ? "Library" : "Discover"));
-                foreach (var entry in entries.Where(entry => entry.Library == library)) parts.Children.Add(SideButton(entry));
+                foreach (var entry in entries.Where(entry => entry.Library == library && !entry.Last)) parts.Children.Add(SideButton(entry));
             }
+            parts.Children.Add(SideLine());
+            foreach (var entry in entries.Where(entry => entry.Last)) parts.Children.Add(SideButton(entry));
+            _sideRows.RemoveAll(row => row.Entry.Tag == "Settings");
+            parts.Children.Add(SideButton(new("Settings", "Settings", "\uE713"), moves: false));
         }
         else
         {
@@ -334,7 +343,7 @@ public sealed partial class MainWindow
         if (at < 0) return;
         var to = at + by;
         // Past what is not shown, and in its own group where there are groups.
-        while (to >= 0 && to < order.Count && (_sideRows.All(row => row.Entry.Tag != order[to].Tag) || SideLook.Groups && order[to].Library != order[at].Library)) to += by;
+        while (to >= 0 && to < order.Count && (_sideRows.All(row => row.Entry.Tag != order[to].Tag) || SideLook.Groups && (order[to].Library != order[at].Library || order[to].Last != order[at].Last))) to += by;
         if (to < 0 || to >= order.Count) return;
         var entry = order[at];
         order.RemoveAt(at);

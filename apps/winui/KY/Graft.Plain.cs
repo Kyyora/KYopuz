@@ -19,13 +19,30 @@ internal static partial class Graft
         if (Part<SelectorBar>(page, "Filters") is { } filters && Swap(list, filters) is { } chips) chips.Margin = new Thickness(0, 10, 0, 0);
         if (Part<TextBlock>(page, "SongsTitle") is { } songs) songs.Margin = new Thickness(32, 8, 32, 0);
         hand.Spread += width => list.Padding = new Thickness(Beside(width), 0, Beside(width), 32);
+        if (Looks.Now.Nav != LookNav.List) return;
+
+        // The field stands over the page and says what was looked for; before that there are the genres.
+        head.Padding = new Thickness(0, 16, 0, 0);
+        var browse = new StackPanel { Margin = new Thickness(0, 30, 0, 0) };
+        head.Children.Insert(0, browse);
+        Genres(page, browse);
+        var title = Part<TextBlock>(page, "TitleText");
+        var rest = new[] { Part<FrameworkElement>(page, "Shelves"), Part<FrameworkElement>(page, "State") };
+        hand.Section = () =>
+        {
+            var empty = string.IsNullOrWhiteSpace(Session.Window.KyParameter as string);
+            if (title is not null) title.Visibility = Visibility.Collapsed;
+            browse.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
+            foreach (var part in rest) if (part is not null) part.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
+            if (list.ItemsPanelRoot is { } rows) rows.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
+        };
     }
 
     private static void Activity(ActivityPage page, Hand hand)
     {
         if (page.Content is not Grid root || root.Children.OfType<TextBlock>().FirstOrDefault() is not { } title
             || root.Children.OfType<SelectorBar>().FirstOrDefault() is not { } tabs || root.Children.OfType<ContentPresenter>().FirstOrDefault() is not { } body) return;
-        title.Height = 36;
+        title.Height = Looks.Now.TitleBox;
         var chips = Swap(root, tabs);
         var beside = 0.0;
         void Lay()

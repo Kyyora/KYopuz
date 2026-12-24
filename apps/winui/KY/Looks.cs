@@ -56,10 +56,15 @@ internal sealed record LookOf(string Id, string Name, string About, Look Base)
     public string Icons { get; init; } = "ms-appx:///KY/KyIcons.ttf#KY Icons, Segoe Fluent Icons, Segoe MDL2 Assets";
 
     public double Title { get; init; } = 30;
+    /// <summary>The height a page's title stands in; the larger ones need their whole line.</summary>
+    public double TitleBox => Title > 30 ? Title + 10 : 36;
+    public Windows.UI.Text.FontWeight TitleWeight { get; init; } = FontWeights.SemiBold;
     /// <summary>"Home" over the Home page, 0 for a page that starts with its first picture.</summary>
     public double HomeTitle { get; init; }
     public double Hero { get; init; } = 72;
     public double DetailCover { get; init; } = 256;
+    /// <summary>Play and shuffle as words on small pills under an album's or an artist's name.</summary>
+    public bool Pills { get; init; }
     /// <summary>A small word over each of a page's headings.</summary>
     public bool Eyebrows { get; init; }
 
@@ -128,14 +133,14 @@ internal static class Looks
                 Width = 200, Shut = 56, ShutBelow = 130, OpenAbove = 160, Most = 400, Height = 32, Gap = 0, Glyph = 14, Box = 20, Edge = 4, Lead = 10, After = 12,
                 Bar = false, Groups = true, LitFill = "KyChosen", LitInk = "AccentTextFillColorPrimaryBrush", Ink = "KyCaption", Plain = "KyRaised",
             },
-            Title = 24, HomeTitle = 0, Hero = 36, DetailCover = 176, Eyebrows = true, Row = 44, RowCover = 32, Bar = LookBar.Line, BarHeight = 64, ToolGlyph = 12, Offered = false,
+            Title = 24, HomeTitle = 0, Hero = 36, DetailCover = 176, Eyebrows = true, Row = 44, RowCover = 32, Bar = LookBar.Line, BarHeight = 64, ToolGlyph = 12, Pills = true,
         },
         Legacy with
         {
             Id = "material", Name = "Legacy Material 3", About = "The old Kopuz with Google's shapes: round, tinted, a floating player bar.",
             Side = new() { Height = 56, Gap = 0, Corner = 28, Lead = 16, After = 12, Bar = false, LitFill = "KyTone", LitInk = "TextFillColorPrimaryBrush", Fill = "KyClear", Plain = "KyClear" },
-            Font = Roboto, Title = 32, HomeTitle = 32, Hero = 36, DetailCover = 192, Row = 56, RowFades = false, BarHeight = 104, Floats = true, Thick = true, Tonal = true,
-            Capitals = false, ToolGlyph = 14, Corner = 20, Card = 12, Menu = 4, InkLine = false, Offered = false,
+            Font = Roboto, Title = 32, HomeTitle = 32, Hero = 36, DetailCover = 192, Row = 56, RowFades = false, BarHeight = 104, TitleWeight = FontWeights.Normal, Floats = true, Thick = true, Tonal = true,
+            Capitals = false, ToolGlyph = 14, Corner = 20, Card = 12, Menu = 4, InkLine = false,
         },
     ];
 
@@ -154,10 +159,15 @@ internal static class Looks
     /// <summary>The look that stands for one of Kopuz's own two.</summary>
     public static LookOf Of(Look look) => All.First(one => one.Base == look);
 
+    /// <summary>Which of Kopuz's two a name in its own file means; the name of one of ours counts there too.</summary>
+    public static Look Base(string id) => All.FirstOrDefault(look => look.Id == id)?.Base ?? Look.Windows;
+
     private static LookOf Read()
     {
         try
         {
+            if (Path.Combine(App.SettingsPath, "look") is var plain && File.Exists(plain) && File.ReadAllText(plain).Trim() is var said
+                && All.FirstOrDefault(look => look.Id == said) is { } named && Of(named.Base) != named) return named;
             // Whoever changed Kopuz's own choice since, with an older version, meant that one.
             if (File.Exists(Kept) && File.ReadAllText(Kept).Trim() is var id && All.FirstOrDefault(look => look.Id == id) is { } found && found.Base == Theme.Current) return found;
         }
@@ -356,7 +366,7 @@ internal static class Looks
             }
             for (var at = 0; at < (look.Side.Groups ? 8 : 6); at++)
             {
-                if (look.Side.Groups && at is 0 or 3 && look.Side.Groups) side.Children.Add(new Border { Height = 7, Padding = new Thickness(4, 0, 0, 0), Child = Bar(12, 2, Of(255, 255, 255, 60)) });
+                if (look.Side.Groups && (at == 0 || at == 3)) side.Children.Add(new Border { Height = 7, Padding = new Thickness(4, 0, 0, 0), Child = Bar(12, 2, Of(255, 255, 255, 60)) });
                 Entry(at == 0);
             }
             middle.Children.Add(side);
