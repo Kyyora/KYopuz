@@ -35,6 +35,7 @@ internal static partial class Graft
     /// <summary>Once per page, before it first shows.</summary>
     public static void Page(KopuzPage page)
     {
+        KyStill.Begin();
         if (!KyLook.On || Hands.TryGetValue(page, out _)) return;
         var hand = new Hand();
         Hands.Add(page, hand);

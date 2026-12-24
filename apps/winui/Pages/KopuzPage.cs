@@ -132,7 +132,7 @@ public class KopuzPage : Page
 
     private void OnLibraryChanged()
     {
-        if (ReloadsOnLibrary) Reload();
+        if (ReloadsOnLibrary && KY.KyStill.Wants(this)) Reload();
     }
 
     /// <summary>Settings and the like keep their state while scans and syncs change the library.</summary>
