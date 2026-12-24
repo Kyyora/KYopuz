@@ -12,7 +12,7 @@ namespace Kopuz.KY;
 /// </summary>
 internal static class KyStill
 {
-    private static bool _begun, _scans;
+    private static bool _begun, _scans, _held;
     private static bool _all, _told;
     private static string? _source;
     private static HashSet<Table> _asked = [], _byItself = [];
@@ -27,7 +27,15 @@ internal static class KyStill
         _begun = true;
         var daemon = Session.Daemon;
         daemon.JobProgressed += progress => _scans |= progress.Kind == JobKind.Scan;
-        daemon.JobEnded += ended => _scans &= ended.Kind != JobKind.Scan;
+        daemon.JobEnded += ended =>
+        {
+            if (ended.Kind != JobKind.Scan) return;
+            _scans = false;
+            if (!_held) return;
+            // What was held back is announced once more, now that it is all there.
+            _held = false;
+            _ = Session.RefreshAsync();
+        };
         daemon.PropertyChanged += (_, args) =>
         {
             if (args.PropertyName == nameof(Daemon.Connected)) _scans = false;
@@ -72,7 +80,12 @@ internal static class KyStill
         if (asked) return true;
         if (!About(_now.ByItself) && !About(_now.Asked)) return false;
         if (Graft.Find<ListViewBase>(page) is not { Items.Count: > 0 } list) return true;
-        // The end of the search through the songs is announced as well, and then the list is read once.
-        return !_scans && FeedScroll.FindScrollViewer(list) is not { VerticalOffset: > 0 };
+        if (_scans)
+        {
+            _held = true;
+            _byItself.UnionWith(_now.ByItself);
+            return false;
+        }
+        return FeedScroll.FindScrollViewer(list) is not { VerticalOffset: > 0 };
     }
 }
