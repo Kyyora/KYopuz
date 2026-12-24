@@ -12,5 +12,5 @@ releases show these lines as they stand here. What is new in Kopuz itself is add
 
 ### Better
 - Lyrics+ is built into the app and comes with every version, so the two always fit together
-- Every version is opened and tried by a robot, page by page and in every look, before you get it
+- Every version is opened and tested automatically on GitHub, page by page and in every look, before you get it
 - A version that does not start is taken back by itself, and your library with it when that is needed

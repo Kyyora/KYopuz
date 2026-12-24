@@ -16,7 +16,7 @@ the same Kopuz. When only a version with both exists, it says that the other one
 itself, or not look at all. The version before is kept, with a copy of the library, and comes back by itself if the new one
 does not open.
 
-## The robot ([`follow-kopuz.yml`](../../.github/workflows/follow-kopuz.yml))
+## The automatic job on GitHub ([`follow-kopuz.yml`](../../.github/workflows/follow-kopuz.yml))
 
 Every three hours it looks for a new Kopuz and tries, in this order:
 

@@ -54,7 +54,7 @@ A Kopuz you already have stays as it is. To remove KYopuz: *Windows Settings ›
 *Settings › Updates* has **two updaters**: one for **Kopuz**, one for **KYopuz**. You decide for each whether it asks, does it by
 itself, or stays quiet.
 
-A robot takes in every new Kopuz within hours. It builds it, opens every page in every look, and hands it to you only if all of that
+An automatic job on GitHub takes in every new Kopuz within hours. It builds it, opens every page in every look, and hands it to you only if all of that
 works. If a new version doesn't open on your PC, the one before comes back by itself. [How that works](../kyopuz/docs/updates.md)
 
 ## Something is wrong?
