@@ -1,0 +1,67 @@
+/* The lyrics page inside Kopuz's WinUI app (src/lyrics.rs): the page is only the
+   lyrics, on the app's own background, in the app's own lyrics place. Follows ky-lyrics.html, so
+   it only undoes what that window draws for itself. The host sets the colours (ky-inside.js). */
+html.ky-inside, html.ky-inside body { background: transparent; }
+html.ky-inside #ky-backdrop,
+html.ky-inside #ky-stage,
+html.ky-inside #ky-close { display: none; }
+html.ky-inside { font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+
+/* One column with room for the buttons on the right. The text follows the room it has: the width decides how
+   much fits in a line, the height keeps enough lines in view. Both places have an edge to drag (KyEdge.cs in the
+   app), so a wider panel is also larger text; Lyrics+'s Text Size is a share of what comes out here. */
+html.ky-inside .lp-stage { container-type: size; }
+html.ky-inside .lp-host [data-lp-place="rightbar"] .lp-lines,
+html.ky-inside .lp-host [data-lp-place="rightbar"] .lp-plain {
+  left: 0;
+  right: 0;
+  padding-left: calc(16px + (1 - var(--lp-wk, 1)) * 100% * var(--lp-lead, 0));
+  padding-right: calc(28px + (1 - var(--lp-wk, 1)) * 100% * var(--lp-lead-x, 1));
+  font-size: calc(clamp(19px, 5.8cqw, 44px) * var(--lp-fs, 1));
+}
+html.ky-inside[data-ky-at="full"] .lp-host [data-lp-place="rightbar"] .lp-lines,
+html.ky-inside[data-ky-at="full"] .lp-host [data-lp-place="rightbar"] .lp-plain {
+  padding-left: calc(max(24px, 5cqw) + (1 - var(--lp-wk, 1)) * 100% * var(--lp-lead, 0));
+  padding-right: calc(max(48px, 6cqw) + (1 - var(--lp-wk, 1)) * 100% * var(--lp-lead-x, 1));
+  font-size: calc(clamp(22px, min(4.3cqw, 4.2cqh), 64px) * var(--lp-fs, 1));
+}
+html.ky-inside .lp-host .lp-src { left: 16px; max-width: calc(100% - 84px); font-size: 11px; }
+html.ky-inside[data-ky-at="full"] .lp-host .lp-src { left: 24px; }
+html.ky-inside #rightbar-root .lp-pill { left: 12px; top: 12px; transform: none; max-width: calc(100% - 80px); }
+html.ky-inside .lp-host .lp-pop { width: 300px; max-width: calc(100cqw - 76px); }
+html.ky-inside .lp-host .lp-pop.lp-srcpop { max-width: calc(100cqw - 32px); }
+
+/* The words take the app's text colour; `ky-light` (dark words on a light page) also drops the
+   dark glow that keeps white words readable over a picture. */
+html.ky-inside .lp-host .lp-root { --lp-lit: var(--ky-text); color: var(--ky-text); }
+html.ky-inside .lp-host .lp-root[data-lp-place] { --lp-here: left; }
+html.ky-inside .lp-strip { color: color-mix(in srgb, var(--ky-text) 62%, transparent); }
+html.ky-inside .lp-lines { text-shadow: none; }
+html.ky-inside[data-ky-at="full"] .lp-lines { text-shadow: 0 1px 12px rgba(0, 0, 0, .45); }
+html.ky-light .lp-rail,
+html.ky-light .lp-pop,
+html.ky-light .lp-pill:not(.lp-err),
+html.ky-light .lp-set-win { border-color: rgba(0, 0, 0, .12); box-shadow: 0 10px 30px rgba(0, 0, 0, .18); }
+html.ky-light .lp-rdiv { background: rgba(0, 0, 0, .12); }
+
+/* Lyrics+'s settings need more room than a pane: the host spreads the page over the whole app while
+   they are open (ky-inside.js) and says where the lyrics place is, so the lyrics stay there behind
+   the settings. Nothing is drawn until the page has its new size: neither is ever seen squeezed. */
+html.ky-wide #app-root {
+  position: absolute;
+  left: var(--ky-x, 0);
+  top: var(--ky-y, 0);
+  width: var(--ky-w, 100%);
+  height: var(--ky-h, 100%);
+  container-type: size;
+  pointer-events: none;
+}
+html.ky-moving #app-root { opacity: 0; transition: none; }
+html.ky-moving .lp-set { visibility: hidden; }
+
+/* The host could not put the page above the app: what is behind it is black, so it brings the app's colour. */
+html.ky-solid, html.ky-solid body { background: var(--ky-bg); }
+
+/* Behind other windows: a line changes at once, the waiting dots hold still. */
+html.ky-behind .lp-line { transition: none !important; }
+html.ky-behind .lp-gap i { animation-play-state: paused; }

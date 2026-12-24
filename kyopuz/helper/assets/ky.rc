@@ -1,0 +1,3 @@
+// Resource 1 is the icon Explorer, the shortcuts and our dialogs show.
+1 ICON "ky.ico"
+1 24 "ky.manifest"
