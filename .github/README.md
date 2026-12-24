@@ -10,7 +10,9 @@
 
 Windows 10 and 11, 64-bit · no administrator rights · [all versions](https://github.com/Kyyora/KYopuz/releases) · [what's new](../kyopuz/CHANGELOG.md)
 
+<br>
 
+<img src="../kyopuz/docs/pictures/kopuz.png" width="820" alt="KYopuz in the Kopuz look, showing albums">
 
 </div>
 
@@ -22,6 +24,21 @@ Windows 10 and 11, 64-bit · no administrator rights · [all versions](https://g
   translation and pronunciation if you want them.
 - **Everything Kopuz can do.** Your own files, Jellyfin and other servers, playlists, radio: KYopuz is Kopuz, with more on top.
 - **Made to fit.** Make the whole app larger or smaller with <kbd>Ctrl</kbd> <kbd>+</kbd> and <kbd>Ctrl</kbd> <kbd>−</kbd>, and pull the side panels as wide as you like.
+
+## The looks
+
+<table>
+<tr>
+<td width="50%"><img src="../kyopuz/docs/pictures/windows.png" alt="The Windows look"><br><b>Windows</b>: Windows 11 as you know it</td>
+<td width="50%"><img src="../kyopuz/docs/pictures/legacy.png" alt="The Legacy look"><br><b>Legacy</b>: the old Kopuz, with its list at the left</td>
+</tr>
+<tr>
+<td><img src="../kyopuz/docs/pictures/vaxry.png" alt="The Legacy Vaxry look"><br><b>Legacy Vaxry</b>: the old Kopuz made small</td>
+<td><img src="../kyopuz/docs/pictures/material.png" alt="The Legacy Material 3 look"><br><b>Legacy Material 3</b>: round shapes and a floating player</td>
+</tr>
+</table>
+
+And **Kopuz**, the picture above: tabs along the top, like the new Kopuz app. Every look takes every colour theme.
 
 ## Installing
 
