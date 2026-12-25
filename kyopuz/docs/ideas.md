@@ -64,7 +64,7 @@ background asks for a small cover; Discord covers already sent are not read agai
 
 In Kopuz's code, so not ours to change (one-line hooks only): every start of the engine reads the tags of every song
 in the folders again, four at a time, with no "unchanged" check (`daemon/reader/src/scanner.rs`,
-`daemon/core/src/folder_scan.rs`); large local covers are read from the disk again each time instead of kept
+`daemon/core/src/folder_scan.rs`); a small cover file shown large is read from the disk again each time instead of kept
 (`daemon/core/src/artwork.rs`); Jellyfin covers are fetched again every week though their address says they did not
 change; artist photos are looked for again 20 s after every start.
 
