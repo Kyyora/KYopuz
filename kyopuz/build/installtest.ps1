@@ -66,7 +66,8 @@ try {
     Test-That 'nothing is newer yet' ($code -eq 0 -and $c.status -and -not $c.kopuz.next -and -not $c.kyopuz.next -and -not $c.error) ($c | ConvertTo-Json -Compress -Depth 6)
     if ($Start) { Test-That 'it opens' (Open-App); Stop-All }
 
-    $newKopuz = Add-Release $real.ours '1.3.0-nightly.20991230'; $newOurs = Add-Release '9.0.0' $real.kopuz
+    # The same Kopuz, only far later: a number written here would one day be the older one.
+    $newKopuz = Add-Release $real.ours ($real.kopuz -replace '-.*$' -replace '$', '-nightly.20991230'); $newOurs = Add-Release '9.0.0' $real.kopuz
     $c = Invoke-KY 'check' | ConvertFrom-Json
     Test-That 'the Kopuz updater offers the newer Kopuz' ($c.kopuz.next.id -eq $newKopuz -and -not $c.kopuz.next.together) $c.kopuz.next.id
     Test-That 'the KYopuz updater offers the newer KYopuz' ($c.kyopuz.next.id -eq $newOurs -and -not $c.kyopuz.next.together) $c.kyopuz.next.id
