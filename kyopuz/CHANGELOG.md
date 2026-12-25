@@ -6,8 +6,8 @@ releases show these lines as they stand here. What is new in Kopuz itself is add
 ## 1.0.0-beta.2
 
 ### New
-- **Shuffle on the Songs page mixes the list itself**, and it plays in the order you see
-- **Every sort goes both ways**: newest or oldest first, A to Z or Z to A
+- **The Songs page**: shuffle mixes the list itself and plays it in the order you see, and every sort goes both ways
+- **Lyrics+ has Looks**: six ready styles, a colour and glow for the sung words, three new letter effects (Pop, Jelly, Neon), words light up even in songs only timed by line, and the dots in a pause count down in more songs
 
 ### Better
 - **A new look is there in about a second**, and the music plays on

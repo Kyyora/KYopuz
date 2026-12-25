@@ -2,7 +2,7 @@
   "$schema": "./types/kopuz-plugin.schema.json",
   "id": "lyrics-plus",
   "name": "Lyrics+",
-  "version": "0.7.1",
+  "version": "0.8.0",
   "sdk": ">=0.3.1",
   "description": "Synced, word and letter karaoke lyrics from several sources (local LRC, word-timed LRC and TTML files, Kopuz, LRCLIB, Paxsenix, LyricsPlus, Unison), with optional translation and pronunciation. Ported from the ivLyrics design, reimplemented from its spec.",
   "author": "Kyyora",
@@ -58,9 +58,9 @@
     "karaokeStyle": {
       "type": "select",
       "default": "glide",
-      "options": ["glide", "wave", "glow", "bounce", "clean"],
+      "options": ["glide", "wave", "glow", "bounce", "pop", "jelly", "neon", "clean"],
       "label": "Letter effect",
-      "description": "How the letters move while they are sung. glide: they rise softly and long notes swell. wave: a wave runs through them. glow: they light up and nothing moves. bounce: each letter hops. clean: only the colour moves. Lyrics+'s own settings window shows each one playing."
+      "description": "How the letters move while they are sung. glide: they rise softly and long notes swell. wave: a wave runs through them. glow: they light up and nothing moves. bounce: each letter hops. pop: each word pops up a little. jelly: letters wobble. neon: sung letters stay lit like a neon sign. clean: only the colour moves. Lyrics+'s own settings window shows each one playing."
     },
     "motion": {
       "type": "select",
@@ -81,6 +81,27 @@
       "default": true,
       "label": "Gap dots",
       "description": "Shows the three dots during instrumental gaps longer than 4 seconds."
+    },
+    "guessWords": {
+      "type": "boolean",
+      "default": true,
+      "label": "Guess the words of line-timed lyrics",
+      "description": "When a song is only timed by line, its words still light up one by one, at a guessed pace."
+    },
+    "sungColor": {
+      "type": "select",
+      "default": "white",
+      "options": ["white", "accent", "gold", "coral", "rose", "violet", "sky", "mint"],
+      "label": "Colour of sung words",
+      "description": "The colour words take as they are sung. white keeps the lyrics' own colour; accent is the app's accent colour."
+    },
+    "glow": {
+      "type": "number",
+      "default": 0,
+      "min": 0,
+      "max": 100,
+      "label": "Glow (%)",
+      "description": "A soft light around the words being sung. 0 is off."
     },
     "settingsMotion": {
       "type": "boolean",

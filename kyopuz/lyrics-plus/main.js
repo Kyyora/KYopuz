@@ -100,7 +100,7 @@ const AI_KEYLESS = { google: true, bing: true, ollama: true, lmstudio: true, loc
 const NO_MODEL = { google: true, bing: true, deepl: true };   // translators, not chat models
 const AI_PHONETIC = { deepl: false, bing: false };   // every other provider can write a pronunciation
 const DEFAULT_AI_PROVIDERS = AI_PROVIDER_ORDER.map((id) => ({ id, on: id === 'google', model: '', baseUrl: '' }));
-const PLUGIN_VERSION = '0.7.1';
+const PLUGIN_VERSION = '0.8.0';
 
 // ---- 1. Constants and pure helpers ----------------------------------------
 
@@ -2083,12 +2083,28 @@ export default async function activate(kopuz) {
     { id: 'about', group: 'Ops', title: 'About', intro: 'Versions and licence.' },
   ];
 
+  /** The colours sung words can take: id, name, colour (null: the lyrics' own colour). */
+  const SUNG_COLORS = [
+    ['white', 'Lyrics colour', null],
+    ['accent', 'App accent', 'var(--color-indigo-500,#8b8ff5)'],
+    ['gold', 'Gold', '#ffd36b'],
+    ['coral', 'Coral', '#ff8f70'],
+    ['rose', 'Rose', '#ff7eb6'],
+    ['violet', 'Violet', '#b99cff'],
+    ['sky', 'Sky', '#79c7ff'],
+    ['mint', 'Mint', '#6ef0c2'],
+  ];
+  const sungColor = (id) => (SUNG_COLORS.find((c) => c[0] === id) || SUNG_COLORS[0])[2];
+
   /** The letter effects (karMotion draws them): id, name, what it does. */
   const KAR_STYLES = [
     ['glide', 'Glide', 'Letters rise softly, long notes swell and glow'],
     ['wave', 'Wave', 'A wave runs through the letters'],
     ['glow', 'Glow', 'Letters light up, nothing moves'],
     ['bounce', 'Bounce', 'Each letter hops'],
+    ['pop', 'Pop', 'Each word pops up a little as it is sung'],
+    ['jelly', 'Jelly', 'Letters wobble like jelly'],
+    ['neon', 'Neon', 'Sung letters stay lit like a neon sign'],
     ['clean', 'Clean', 'Only the colour moves'],
   ];
 
@@ -2136,6 +2152,9 @@ export default async function activate(kopuz) {
     // They only ever coloured a view of our own; in Kopuz's lyrics places the app's background shows.
     { key: 'background', page: 'appearance', type: 'select', hidden: true, def: 'art', label: 'Background', options: ['art', 'plain'] },
     { key: 'scrimLevel', page: 'appearance', type: 'num', hidden: true, def: 80, min: 40, max: 95, step: 5, label: 'Background darkness', unit: '%' },
+    { key: 'guessWords', page: 'appearance', type: 'bool', def: true, label: 'Guess the words of line-timed lyrics', desc: 'When a song is only timed by line, its words still light up one by one, at a guessed pace.', group: 'karaoke' },
+    { key: 'sungColor', page: 'appearance', type: 'select', def: 'white', custom: true, label: 'Colour of sung words', options: SUNG_COLORS.map((c) => c[0]), optLabels: Object.fromEntries(SUNG_COLORS.map((c) => [c[0], c[1]])), desc: 'The colour words take as they are sung.', group: 'colour' },
+    { key: 'glow', page: 'appearance', type: 'num', def: 0, min: 0, max: 100, step: 5, unit: '%', label: 'Glow', desc: 'A soft light around the words being sung.', group: 'colour' },
     { key: 'gapDots', page: 'appearance', type: 'bool', def: true, label: 'Gap dots', desc: 'Three dots during long instrumental gaps.', group: 'karaoke' },
     { key: 'settingsMotion', page: 'appearance', type: 'bool', def: true, label: 'Animate the previews', desc: 'Off keeps this page still, which is easier on weak computers.', group: 'karaoke' },
     { key: 'motion', page: 'performance', type: 'select', def: 'auto', label: 'Motion', options: ['auto', 'full', 'light', 'off'], optLabels: { auto: 'Auto', full: 'Full', light: 'Light', off: 'Off' }, desc: 'How much moves. Auto follows Windows.' },
@@ -3028,18 +3047,64 @@ export default async function activate(kopuz) {
 
   /** The five Appearance tabs and the rows each one shows, in reading order. */
   const LOOK_TABS = [
-    { id: 'karaoke', label: 'Karaoke', keys: ['karaoke', 'karaokeStyle', 'gapDots', 'settingsMotion'] },
+    { id: 'karaoke', label: 'Karaoke', keys: ['karaoke', 'karaokeStyle', 'guessWords', 'gapDots', 'settingsMotion'] },
+    { id: 'colour', label: 'Colour', keys: ['sungColor', 'glow'] },
     { id: 'lines', label: 'Lines', keys: ['othersBrightness', 'blurOthers', 'linesBefore', 'linesAfter', 'lineGap'] },
     { id: 'text', label: 'Text', keys: ['fontFamily', 'fontScale', 'originalWeight', 'activeScale', 'align'] },
     { id: 'translation', label: 'Translation', keys: ['pronunciationScale', 'pronunciationOpacity', 'translationScale', 'translationOpacity'] },
     { id: 'view', label: 'View', keys: ['contentWidth', 'railMode', 'showSources'] },
   ];
 
+  // Looks: a few finished styles, each a set of the settings above. Picking one writes them all; changing
+  // any of them afterwards makes the look "Custom". Font, sizes and translation rows are not part of a look.
+  const LOOK_BASE = { karaoke: 'letter', karaokeStyle: 'glide', align: 'auto', activeScale: 100, othersBrightness: 25, blurOthers: 30, originalWeight: 600, lineGap: 100, linesBefore: 'all', linesAfter: 'all', sungColor: 'white', glow: 0 };
+  const LOOKS = [
+    { id: 'classic', name: 'Classic', desc: 'Soft rise, white letters', v: {} },
+    { id: 'spotlight', name: 'Spotlight', desc: 'Big centred line, the rest fades away', v: { align: 'center', activeScale: 115, othersBrightness: 18, blurOthers: 55, originalWeight: 700, lineGap: 110, glow: 35 } },
+    { id: 'calm', name: 'Calm', desc: 'Word by word, nothing moves, easy to read', v: { karaoke: 'word', karaokeStyle: 'clean', othersBrightness: 45, blurOthers: 0, originalWeight: 500, lineGap: 120 } },
+    { id: 'neon', name: 'Neon night', desc: 'Pink neon letters that stay lit', v: { karaokeStyle: 'neon', align: 'center', activeScale: 110, othersBrightness: 20, blurOthers: 40, originalWeight: 700, sungColor: 'rose', glow: 40 } },
+    { id: 'party', name: 'Party', desc: 'Golden letters that hop', v: { karaokeStyle: 'bounce', align: 'center', activeScale: 112, othersBrightness: 30, blurOthers: 20, originalWeight: 800, sungColor: 'gold', glow: 25 } },
+    { id: 'focus', name: 'One line', desc: 'Only the line being sung and the next one', v: { karaokeStyle: 'pop', align: 'center', activeScale: 125, othersBrightness: 30, blurOthers: 60, originalWeight: 700, lineGap: 120, linesBefore: '0', linesAfter: '1', sungColor: 'sky', glow: 30 } },
+  ];
+  const lookValues = (lk) => ({ ...LOOK_BASE, ...lk.v });
+  /** The look the settings match now, or null for Custom. */
+  const currentLook = () => LOOKS.find((lk) => Object.entries(lookValues(lk)).every(([k, v]) => sameValue(kopuz.settings.get(k), v))) || null;
+  function applyLookPreset(lk) {
+    setState.batch = true;
+    for (const [k, v] of Object.entries(lookValues(lk))) if (!sameValue(kopuz.settings.get(k), v)) setting(k, v);
+    setState.batch = false;
+    afterSettings();
+  }
+
+  /** The Looks gallery: one small playing line per look, drawn with that look's own settings. */
+  function looksCard(cards) {
+    const cur = currentLook();
+    const btns = LOOKS.map((lk) => {
+      const v = lookValues(lk);
+      const vars = lookVars((k) => (k in v ? v[k] : kopuz.settings.get(k)), 'left');
+      const box = h('span', { class: 'lp-demo lp-set-lkt', 'aria-hidden': 'true' });
+      // Each card says all of its own colours: the window's current ones must not show through.
+      const own = { '--lp-sung': vars['--lp-sung'] || 'var(--lp-lit)', '--lp-neon': vars['--lp-neon'] || 'var(--lp-acc)', '--lp-gk': vars['--lp-gk'], '--lp-ow': vars['--lp-ow'], '--lp-align': vars['--lp-align'] };
+      for (const [k, x] of Object.entries(own)) box.style.setProperty(k, x);
+      box.classList.toggle('lp-glow', Number(vars['--lp-gk']) > 0);
+      cards.push([v.karaokeStyle, box, v.karaoke]);
+      const on = cur === lk;
+      return h('button', {
+        type: 'button', class: `lp-set-fx lp-set-lk${on ? ' lp-on' : ''}`, 'aria-pressed': on ? 'true' : 'false', title: lk.desc,
+        onclick: () => applyLookPreset(lk),
+      }, box, h('span', { class: 'lp-set-fxn' }, lk.name));
+    });
+    return h('section', { class: 'lp-set-card lp-set-lks' },
+      h('h3', { class: 'lp-set-ct' }, 'Looks', h('span', { class: 'lp-set-lkc' }, cur ? cur.desc : 'Custom: your own mix of the settings below')),
+      h('div', { class: 'lp-set-fxs lp-set-lkg' }, ...btns));
+  }
+
   /** The look settings on the previews; `key` and `value` stand in for a slider that is being moved. */
   function paintLook(key, value) {
     if (!demo || !setEl.pane) return;
     const vars = lookVars((k) => (k === key ? value : kopuz.settings.get(k)), root ? ownAlign || 'left' : 'left');
     for (const [k, v] of Object.entries(vars)) setEl.pane.style.setProperty(k, v);
+    setEl.pane.classList.toggle('lp-glow', Number(vars['--lp-gk']) > 0);
     demo.rest = clamp(Number(vars['--lp-d1']), 0.3, 0.5);
     setEl.pane.style.setProperty('--lp-rest', String(demo.rest));
     if (key === 'originalWeight') {
@@ -3109,8 +3174,8 @@ export default async function activate(kopuz) {
 
     // The cards take their words once, when the page opens; swap() never changes them.
     const cardText = shortLine(sampleLine(), 14) || shortLine(SAMPLE[1], 14);
-    for (const [kar, box] of cards) {
-      const it = demoItem(cardText, full ? kar : 'clean', mode);
+    for (const [kar, box, cardMode] of cards) {
+      const it = demoItem(cardText, full ? kar : 'clean', cardMode || mode);
       box.replaceChildren(it.el);
       d.cardItems.push(it);
     }
@@ -3242,6 +3307,14 @@ export default async function activate(kopuz) {
         rows.push(h('div', { class: 'lp-set-fxwrap' },
           h('div', { class: 'lp-set-fxs' }, ...fx),
           h('div', { class: 'lp-set-fxd' }, chosen[2])));
+      } else if (key === 'sungColor') {
+        const curC = String(kopuz.settings.get('sungColor') || 'white');
+        rows.push(rowEl(spec, h('div', { class: 'lp-set-sws', role: 'radiogroup', 'aria-label': spec.label },
+          ...SUNG_COLORS.map(([id, name, c]) => h('button', {
+            type: 'button', role: 'radio', class: `lp-set-sw${id === curC ? ' lp-on' : ''}`, title: name, 'aria-label': name,
+            'aria-checked': id === curC ? 'true' : 'false', style: `--lp-swc:${c || 'var(--lp-t)'}`,
+            onclick: () => setting('sungColor', id),
+          })))));
       } else rows.push(rowEl(spec));
     }
     const pickLook = (id) => {
@@ -3268,8 +3341,9 @@ export default async function activate(kopuz) {
     const panel = card(null, rows);
     panel.setAttribute('role', 'tabpanel');
     panel.setAttribute('aria-label', tab.label);
+    const looks = looksCard(cards);
     startDemo(look, cards);
-    return [tabs, panel];
+    return [looks, tabs, panel];
   }
 
   // ---- Page, search and changed views ---------------------------------------
@@ -3736,7 +3810,7 @@ export default async function activate(kopuz) {
   // Scripts whose letters join or run right to left: such a word stays one cell.
   const KAR_WHOLE = /[\u0590-\u08FF\u0900-\u0DFF\u1800-\u18AF\uFB1D-\uFDFF\uFE70-\uFEFF]/;
   const KAR_RTL = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/;
-  const KAR_TAIL = { glide: 540, wave: 600, glow: 900, bounce: 480, clean: 0 };   // ms a letter still changes after it lit
+  const KAR_TAIL = { glide: 540, wave: 600, glow: 900, bounce: 480, pop: 360, jelly: 600, neon: 900, clean: 0 };   // ms a letter still changes after it lit
 
   /** The letter effect in use. Without full motion only the colour moves. */
   const karStyle = () => {
@@ -3768,6 +3842,17 @@ export default async function activate(kopuz) {
     } else if (kar === 'wave') karY = pc.fs * 0.14 * bell(ms, KAR_TAIL.wave);
     else if (kar === 'bounce') karY = pc.fs * (0.19 * hop(ms, 290) + 0.05 * hop(ms - 290, 190));
     else if (kar === 'glow') karG = ms <= KAR_LEAD ? 0 : ms > KAR_TAIL.glow ? 0 : Math.min(1, (ms - KAR_LEAD) / 130) * Math.exp(-Math.max(0, ms - 200) / 240);
+    else if (kar === 'pop') {
+      const k = hop(ms, 320);
+      karY = pc.fs * 0.06 * k;
+      karS = 1 + 0.16 * k;
+    } else if (kar === 'jelly') {
+      // A damped spring: it overshoots, comes back under and settles at its own size.
+      if (ms > 0 && ms < KAR_TAIL.jelly) karS = 1 + 0.2 * Math.exp(-ms / 150) * Math.sin(ms / 34);
+    } else if (kar === 'neon') {
+      // Lights up at once, then dims to a glow that stays until the line is over.
+      karG = ms <= KAR_LEAD ? 0 : ms < KAR_LEAD + 110 ? (ms - KAR_LEAD) / 110 : 0.5 + 0.5 * Math.exp(-(ms - KAR_LEAD - 110) / 260);
+    }
   }
 
   /** Write one cell: how much of it is lit (0 to 1), up (px), size, glow. True when something changed. */
@@ -3813,7 +3898,7 @@ export default async function activate(kopuz) {
       // makes the motion smooth, and at rest they are drawn with the line again, sharp and on whole pixels.
       pc.ph = ph;
       pc.el.classList.toggle('lp-mv', !ph);
-      pc.el.classList.toggle('lp-fly', !ph && kar !== 'clean' && kar !== 'glow');
+      pc.el.classList.toggle('lp-fly', !ph && kar !== 'clean' && kar !== 'glow' && kar !== 'neon');
     }
     const p = ph ? (ph + 1) / 2 : pc.e > pc.s ? clamp((t - pc.s) / (pc.e - pc.s), 0, 1) : 1;
     const front = p * (pc.w + KAR_EDGE + KAR_PAD);
@@ -3869,7 +3954,7 @@ export default async function activate(kopuz) {
       pc.cells = cells.map((c, i) => {
         const rtl = KAR_RTL.test(c.g);
         const win = h('b', {}, h('b', { 'data-t': c.g }));
-        const glow = kar === 'glow' || pc.held ? h('u', { 'data-t': c.g, style: 'opacity:0' }) : null;
+        const glow = kar === 'glow' || kar === 'neon' || pc.held ? h('u', { 'data-t': c.g, style: 'opacity:0', ...(kar === 'neon' ? { class: 'lp-neon' } : {}) }) : null;
         const el = h('i', {
           class: `lp-c${rtl ? ' lp-rtl' : ''}${KAR_WHOLE.test(c.g) ? ' lp-join' : ''}`, 'aria-hidden': 'true', 'data-t': c.g,
           style: `left:${(c.left * 100).toFixed(3)}%;width:calc(${(c.share * 100).toFixed(3)}% + ${2 * KAR_PAD}em)${c.row ? `;--lp-row:${c.row}` : ''}`,
@@ -3976,9 +4061,10 @@ export default async function activate(kopuz) {
    * One line (or one background line under it). Each line item keeps its pieces and its translation rows.
    * A plain line (plain lyrics) has no karaoke, no click-to-seek, and a blank class for an empty line.
    */
-  function lineItem(vsRef, ln, i, mode, plain = false) {
+  function lineItem(vsRef, ln, i, mode, plain = false, nextStart = 0) {
     const pieces = [];
-    const kids = ln.units && ln.units.length && mode !== 'line' ? unitNodes(ln.units, pieces) : [ln.text];
+    const units = plain || mode === 'line' ? null : ln.units && ln.units.length ? ln.units : guessOn() ? guessUnits(ln, nextStart) : null;
+    const kids = units ? unitNodes(units, pieces) : [ln.text];
     const duet = !!(ln.oppositeTurn || ln.agent === 'v2');
     const it = { kind: 'line', duet, startMs: ln.startMs, endMs: ln.endMs, pieces, kar: '', out: 0, from: 0, since: 0, top: 0, h: 0, hidAt: 0, gone: false, rows: null, el: null };
     it.rows = { t: h('div', { class: 'lp-xl', dir: 'auto' }), p: h('div', { class: 'lp-xl lp-ph', dir: 'auto' }) };
@@ -4001,6 +4087,36 @@ export default async function activate(kopuz) {
     return it;
   }
 
+  const guessOn = () => kopuz.settings.get('guessWords') !== false;
+
+  /** Sung parts of a word: its vowel groups, or its letters in scripts without them (each is a syllable there). */
+  const syllables = (w) => {
+    const v = w.match(/[aeiouy\u00e0-\u00ff\u0430-\u044f\u0451]+/gi);
+    return v ? v.length : Math.max(1, Math.min(8, graphemes(w.replace(/[^\p{L}\p{N}]/gu, '')).length));
+  };
+
+  /**
+   * Word times for a line that has only its own start and end: each word gets a share by its syllables, at
+   * about a quarter of a second each, and a line with room to spare is sung at that pace and then held.
+   * Null when the line has no time to share out.
+   */
+  function guessUnits(ln, nextStart) {
+    const words = String(ln.text || '').trim().split(/\s+/).filter(Boolean);
+    const end = ln.endMs > ln.startMs ? ln.endMs : nextStart > ln.startMs ? nextStart : 0;
+    if (!words.length || !end) return null;
+    const span = end - ln.startMs;
+    const weights = words.map(syllables);
+    const total = weights.reduce((a, b) => a + b, 0);
+    const dur = Math.min(span, Math.max(Math.min(span, 400), Math.min(span * 0.9, total * 260 + 300)));
+    let at = ln.startMs;
+    return words.map((w, j) => {
+      const len = (dur * weights[j]) / total;
+      const u = { text: w, startMs: Math.round(at), endMs: Math.round(at + len), joinNext: false };
+      at += len;
+      return u;
+    });
+  }
+
   const gapItem = (startMs, endMs) => ({
     kind: 'gap', duet: false, startMs, endMs, pieces: [], top: 0, h: 0, hidAt: 0, gone: false,
     el: h('div', { class: 'lp-gap' }, h('i', null), h('i', null), h('i', null)),
@@ -4012,7 +4128,15 @@ export default async function activate(kopuz) {
     src.lines.forEach((ln, i) => {
       const prevEnd = i ? src.lines[i - 1].endMs : 0;
       if (ln.startMs - prevEnd > GAP_MS) items.push(gapItem(prevEnd, ln.startMs));
-      items.push(lineItem(vsRef, ln, i, mode));
+      const nextStart = src.lines[i + 1] ? src.lines[i + 1].startMs : 0;
+      const it = lineItem(vsRef, ln, i, mode, false, nextStart);
+      items.push(it);
+      // An empty timed line is how most LRC files write a pause: a long one shows the dots in its place.
+      const blankEnd = Math.max(ln.endMs, nextStart);
+      if (!String(ln.text || '').trim() && !(ln.bg && ln.bg.length) && blankEnd - ln.startMs > GAP_MS) {
+        it.el.classList.add('lp-void');
+        items.push(gapItem(ln.startMs + 1, blankEnd));
+      }
     });
     return items;
   }
@@ -4361,6 +4485,11 @@ export default async function activate(kopuz) {
     if (stepLines(cur, now)) moved = true;
     if (stepFades(now)) moved = true;
     stepDots(now);
+    if (cur.kind === 'gap' && vs.active >= 0) {
+      // The dots of a pause fill one by one: how far the pause has come, in steps the eye does not see.
+      const k = Math.round(clamp((t - cur.startMs) / Math.max(1, cur.endMs - cur.startMs), 0, 1) * 50) / 50;
+      if (k !== cur.gp) { cur.gp = k; cur.el.style.setProperty('--lp-gp', String(k)); }
+    }
     // After a sleep (or a restart) the spring is at rest: no step that frame.
     const dt = vs.last && now - vs.last < 100 ? Math.min(0.05, (now - vs.last) / 1000) : 0;
     vs.last = now;
@@ -4531,6 +4660,10 @@ export default async function activate(kopuz) {
       '--lp-lead': String(lead),
       '--lp-lead-x': String(1 - lead),
       '--lp-gap': String(n('lineGap', 80, 160, 100) / 100),
+      // Empty removes the property, so each line falls back to its own lyrics colour (or accent).
+      '--lp-sung': sungColor(get('sungColor')) || '',
+      '--lp-neon': sungColor(get('sungColor')) || '',
+      '--lp-gk': String(n('glow', 0, 100, 0) / 100),
     };
   }
 
@@ -4562,6 +4695,7 @@ export default async function activate(kopuz) {
     // Motion off drops the line blur, except when the blur was chosen on purpose (Blur other lines moved from 30).
     root.classList.toggle('lp-blurset', blur !== 30);
     root.classList.toggle('lp-nogap', !get('gapDots'));
+    root.classList.toggle('lp-glow', Number(vars['--lp-gk']) > 0);
     root.classList.toggle('lp-nosrc', !get('showSources'));
     if (get('showSources') === false) closeSrcPop();
     root.classList.toggle('lp-mo', motionMode() === 'off');
@@ -5157,7 +5291,7 @@ export default async function activate(kopuz) {
     const lyr = srcInfo.lyr;
     if (lyr) {
       if (lyr.source === 'edit') out.push('Lyrics · your edit');
-      else out.push(`Lyrics · ${providerName(lyr.source)} · ${TYPE_NAMES[lyr.type] || lyr.type}${lyr.saved ? ' · saved' : ''}`);
+      else out.push(`Lyrics · ${providerName(lyr.source)} · ${TYPE_NAMES[lyr.type] || lyr.type}${lyr.type === 'line' && guessOn() && dispMode() !== 'line' ? ', words guessed' : ''}${lyr.saved ? ' · saved' : ''}`);
     }
     for (const [key, label] of [['translation', 'Translation'], ['phonetic', 'Pronunciation']]) {
       const info = srcInfo[key];
@@ -5867,7 +6001,7 @@ export default async function activate(kopuz) {
    * flags, and a local file's type, timing and text: the same file can change while it plays, and a
    * file with the same words but better timing must rebuild too).
    */
-  const sigOf = (tr, src) => [tr.key, src.source, src.lines.length, dispMode(),
+  const sigOf = (tr, src) => [tr.key, src.source, src.lines.length, dispMode(), guessOn(),
     kopuz.settings.get('translate'), kopuz.settings.get('pronunciation'), xlSig(),
     src.source === 'local' ? `${src.type}|${localSig(src)}` : ''].join('|');
 
@@ -7165,7 +7299,7 @@ const LP_CSS = `
 /* The letters of the current line (buildCells). ::before is the letter, dim or lit. While it is being lit,
    b is a window with a soft edge that slides in, and the lit letter b>b slides back by as much; u is the glow. */
 .lp-line.lp-kar .lp-u{color:transparent}
-.lp-line.lp-kar .lp-u.lp-sung{color:inherit}
+.lp-line.lp-kar .lp-u.lp-sung{color:var(--lp-sung,inherit)}
 .lp-c{position:absolute;display:none;box-sizing:border-box;top:calc(var(--lp-row,0)*1lh - .2em);height:calc(1lh + .4em);margin-left:-.16em;padding:.2em .16em;font-style:inherit;white-space:pre;direction:ltr;text-shadow:none;pointer-events:none;user-select:none;transform-origin:50% 76%}
 .lp-c.lp-rtl{direction:rtl}
 .lp-c::before,.lp-c>b>b::before,.lp-c>u::before{content:attr(data-t);color:var(--lp-lit)}
@@ -7180,7 +7314,13 @@ const LP_CSS = `
 .lp-u.lp-mv>.lp-c>b{display:block}
 .lp-c.lp-now>b{visibility:visible}
 .lp-c>u{padding:inherit}
-.lp-c>u::before{color:transparent;text-shadow:0 0 .32em color-mix(in srgb,var(--lp-lit) 75%,transparent)}
+.lp-c>u::before{color:transparent;text-shadow:0 0 .32em color-mix(in srgb,var(--lp-sung,var(--lp-lit)) 75%,transparent)}
+.lp-c>u.lp-neon::before{text-shadow:0 0 .08em var(--lp-neon,#8b8ff5),0 0 .35em var(--lp-neon,#8b8ff5),0 0 .8em color-mix(in srgb,var(--lp-neon,#8b8ff5) 70%,transparent)}
+/* The colour of what is sung, and its glow (Appearance > Colour). */
+.lp-c.lp-lit::before,.lp-c>b>b::before{color:var(--lp-sung,var(--lp-lit))}
+.lp-line.lp-on:not(.lp-kar):not(.lp-pl){color:var(--lp-sung,var(--lp-lit))}
+.lp-line:not(.lp-kar) .lp-u{transition:color .5s ease}
+.lp-glow .lp-c.lp-lit::before,.lp-glow .lp-c>b>b::before,.lp-glow .lp-line.lp-on:not(.lp-kar):not(.lp-pl),.lp-glow .lp-line.lp-kar .lp-u.lp-sung{text-shadow:0 0 calc(.5em * var(--lp-gk,0)) color-mix(in srgb,var(--lp-sung,var(--lp-lit)) calc(var(--lp-gk,0) * 90%),transparent)}
 .lp-line.lp-kar .lp-c{display:block}
 .lp-u.lp-fly>.lp-c,.lp-line.lp-out .lp-sung{will-change:transform}
 .lp-u.lp-mv>.lp-c>u{will-change:opacity}
@@ -7190,12 +7330,18 @@ const LP_CSS = `
 .lp-line.lp-on{will-change:transform}
 .lp-gap{height:1.4em;display:flex;justify-content:var(--lp-just,flex-start);align-items:center;gap:.45em;opacity:var(--lp-far,.25);transition:opacity .4s ease}
 .lp-root.lp-nogap .lp-gap{height:0;overflow:hidden;opacity:0}
-.lp-gap i{display:block;width:.42em;height:.42em;border-radius:50%;background:var(--lp-lit)}
+.lp-line.lp-void{display:none}
+.lp-root.lp-nogap .lp-line.lp-void{display:block}
+.lp-gap i{display:block;width:.42em;height:.42em;border-radius:50%;background:color-mix(in srgb,var(--lp-lit) calc(38% + 62% * var(--lp-f,1)),transparent)}
+.lp-gap.lp-on{transform:scale(calc(1 + .22 * clamp(0, calc(var(--lp-gp,0) * 14 - 13), 1)));transform-origin:var(--lp-align,left) center}
+.lp-gap.lp-on i:nth-child(1){--lp-f:clamp(0, calc(var(--lp-gp,0) * 3), 1)}
+.lp-gap.lp-on i:nth-child(2){--lp-f:clamp(0, calc(var(--lp-gp,0) * 3 - 1), 1)}
+.lp-gap.lp-on i:nth-child(3){--lp-f:clamp(0, calc(var(--lp-gp,0) * 3 - 2), 1)}
 .lp-gap.lp-on{opacity:1}
 .lp-gap.lp-on i{animation:lp-breathe 2.6s ease-in-out infinite}
 .lp-gap.lp-on i:nth-child(2){animation-delay:.2s}
 .lp-gap.lp-on i:nth-child(3){animation-delay:.4s}
-@keyframes lp-breathe{0%,100%{transform:scale(.7);opacity:.35}50%{transform:scale(1.15);opacity:1}}
+@keyframes lp-breathe{0%,100%{transform:scale(.75);opacity:.7}50%{transform:scale(1.12);opacity:1}}
 .lp-stage.lp-flat{-webkit-mask-image:linear-gradient(#000 86%,transparent);mask-image:linear-gradient(#000 86%,transparent)}
 .lp-plain{position:absolute;inset:0;overflow-y:auto;overscroll-behavior:contain;padding:40px max(12px, calc((100% - var(--lp-w,82%)) * .5));text-align:var(--lp-align,left);font-size:calc(20px * var(--lp-fs,1));font-weight:600;line-height:1.5}
 .lp-pl{padding:.25em 0;color:color-mix(in srgb,var(--lp-lit) 85%,transparent);cursor:auto}
@@ -7426,6 +7572,16 @@ button.lp-set-pname{padding:0;background:none;border:0;text-align:left;line-heig
 .lp-set-fx.lp-on .lp-set-fxn{font-weight:600}
 .lp-set-fx.lp-on .lp-set-fxn::after{content:"✓";color:var(--lp-acc);font-weight:600}
 .lp-set-fxd{padding:2px 16px 12px;font-size:12.5px;line-height:1.45;color:var(--lp-t2)}
+.lp-set-lks .lp-set-ct{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.lp-set-lkc{font-size:12px;font-weight:400;color:var(--lp-t3)}
+.lp-set-lkg{grid-template-columns:repeat(auto-fill,minmax(104px,1fr));padding-top:4px}
+.lp-set-lkt{display:flex;align-items:center;height:52px;padding:0 10px;box-sizing:border-box;font-size:14.5px;white-space:nowrap;overflow:hidden;justify-content:var(--lp-just,flex-start)}
+.lp-set-lkt[style*="--lp-align: center"],.lp-set-lkt[style*="--lp-align:center"]{justify-content:center}
+.lp-set-lkt .lp-line{padding:0}
+.lp-set-sws{display:flex;flex-wrap:wrap;gap:7px;justify-content:flex-end;max-width:260px}
+.lp-set-sw{width:24px;height:24px;padding:0;border-radius:50%;border:2px solid transparent;background:var(--lp-swc);box-shadow:inset 0 0 0 1px rgba(0,0,0,.25);cursor:pointer;outline-offset:2px}
+.lp-set-sw:hover{transform:scale(1.1)}
+.lp-set-sw.lp-on{border-color:var(--lp-t);box-shadow:0 0 0 2px var(--lp-acc)}
 /* ---- Inside Kopuz's own lyrics places ------------------------------------ */
 /* Only our own nodes and two classes on the wrapper; Kopuz's nodes are hidden, never restyled. */
 .lp-host-plus > :not(.lp-root):not(.lp-switch){visibility:hidden !important}
