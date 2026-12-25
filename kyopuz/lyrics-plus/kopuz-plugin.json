@@ -88,6 +88,12 @@
       "label": "Guess the words of line-timed lyrics",
       "description": "When a song is only timed by line, its words still light up one by one, at a guessed pace."
     },
+    "shoutLines": {
+      "type": "boolean",
+      "default": true,
+      "label": "Shouted lines",
+      "description": "Lines marked as shouted slam in and shake. Mark one by pointing at it and pressing the megaphone, or with S while it is sung."
+    },
     "sungColor": {
       "type": "select",
       "default": "white",

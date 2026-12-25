@@ -1392,6 +1392,7 @@ export default async function activate(kopuz) {
 
   const trackListeners = new Set();
   const trackStateListeners = new Set();
+  const shouts = new Map();            // track key -> its lines marked as shouted: [{ t: start ms, x: plain text }]
   const clockListeners = new Set();
   const ck = {
     anchorMs: 0, anchorLocal: 0, playing: false, daemonOffset: null, latencyMs: 0,
@@ -1451,6 +1452,7 @@ export default async function activate(kopuz) {
       if (moved) try { await kopuz.storage.delete(`off:${key}`); } catch (e) { warnOnce('storage', e); }
     }
     if (row.source) picked.set(key, row.source);   // a pick survives a restart
+    if (Array.isArray(row.shout)) shouts.set(key, row.shout); else shouts.delete(key);
     if (key === curKey) {
       ck.trackOffset = Number(row.offset) || 0;
       // The row is read asynchronously, after the view has shown the track: tell it now.
@@ -2260,6 +2262,7 @@ export default async function activate(kopuz) {
     { key: 'visualizer', page: 'appearance', type: 'select', def: 'off', label: 'Sound visualizer', options: ['off', 'bars', 'pulse', 'both'], optLabels: { off: 'Off', bars: 'Bars under the lyrics', pulse: 'Pulse with the beat', both: 'Bars and pulse' }, desc: 'Follows what Windows plays, other programs included. Pulse moves the moving colours and the glow. Off when Motion is off.', group: 'colour' },
     { key: 'glow', page: 'appearance', type: 'num', def: 0, min: 0, max: 100, step: 5, unit: '%', label: 'Glow', desc: 'A soft light around the words being sung.', group: 'colour' },
     { key: 'gapDots', page: 'appearance', type: 'bool', def: true, label: 'Gap dots', desc: 'Three dots during long instrumental gaps.', group: 'karaoke' },
+    { key: 'shoutLines', page: 'appearance', type: 'bool', def: true, label: 'Shouted lines', desc: 'Lines you mark slam in and shake. Point at a line and press the megaphone, or press S while it is sung.', group: 'karaoke' },
     { key: 'settingsMotion', page: 'appearance', type: 'bool', def: true, label: 'Animate the previews', desc: 'Off keeps this page still, which is easier on weak computers.', group: 'karaoke' },
     { key: 'motion', page: 'performance', type: 'select', def: 'auto', label: 'Motion', options: ['auto', 'full', 'light', 'off'], optLabels: { auto: 'Auto', full: 'Full', light: 'Light', off: 'Off' }, desc: 'How much moves. Auto follows Windows.' },
     { key: 'frameRate', page: 'performance', type: 'select', def: '60', label: 'Animation frame rate', options: ['30', '60', '120', 'display'], optLabels: { display: 'Screen' }, desc: 'Top frame rate for karaoke and scrolling.' },
@@ -3918,6 +3921,14 @@ export default async function activate(kopuz) {
   const KAR_RTL = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/;
   const KAR_TAIL = { glide: 540, wave: 600, glow: 900, bounce: 480, pop: 360, jelly: 600, neon: 900, clean: 0 };   // ms a letter still changes after it lit
 
+  // A line marked as shouted has an effect of its own: every letter slams in, trembles hard while its word
+  // is held and a little until the line is over. The tremble is made from the time, like every other motion.
+  const SHOUT_MS = 36;     // the letters jump to a new place this often: rough, not a smooth wobble
+  const SHOUT_OUT = 260;   // ms: the trembling dies away after the line's last word
+  const rough = (n) => { const v = Math.sin(n * 12.9898) * 43758.5453; return (v - Math.floor(v)) * 2 - 1; };
+  const shoutsShown = () => kopuz.settings.get('shoutLines') !== false;
+  const karOf = (it) => (it.shout && shoutsShown() && motionMode() === 'full' ? 'shout' : karStyle());
+
   /** The letter effect in use. Without full motion only the colour moves. */
   const karStyle = () => {
     const v = String(kopuz.settings.get('karaokeStyle') || 'glide');
@@ -3931,12 +3942,28 @@ export default async function activate(kopuz) {
   let karY = 0;
   let karS = 1;
   let karG = 0;
+  let karX = 0;   // sideways (px) and turned (degrees): only a shouted letter
+  let karR = 0;
   function karMotion(kar, pc, c, t) {
     const ms = t - c.at + KAR_LEAD;
     karY = 0;
     karS = 1;
     karG = 0;
-    if (kar === 'glide') {
+    karX = 0;
+    karR = 0;
+    if (kar === 'shout') {
+      const left = 1 - clamp((t - pc.over) / SHOUT_OUT, 0, 1);
+      if (ms <= 0 || !left) return;
+      const hit = Math.min(1, ms / 40) * Math.exp(-ms / 110);
+      const held = t < pc.e ? 1 : Math.exp((pc.e - t) / 380);
+      const amp = (0.014 + 0.036 * held) * left;
+      const n = Math.floor(t / SHOUT_MS) * 7 + c.seed * 131;
+      karX = pc.fs * amp * rough(n);
+      karY = pc.fs * (amp * rough(n + 1) + 0.05 * hit);
+      karR = 70 * amp * rough(n + 2);
+      karS = 1 + 0.5 * hit + 0.07 * held * left;
+      karG = Math.min(1, 0.3 + 0.35 * held + 0.7 * hit) * left;
+    } else if (kar === 'glide') {
       // A critically damped rise: it starts and ends without a jerk and stays up until the line ends.
       karY = ms <= 0 ? 0 : pc.lift * (ms > KAR_TAIL.glide ? 1 : 1 - (1 + 0.014 * ms) * Math.exp(-0.014 * ms));
       if (pc.held) {
@@ -3962,7 +3989,7 @@ export default async function activate(kopuz) {
   }
 
   /** Write one cell: how much of it is lit (0 to 1), up (px), size, glow. True when something changed. */
-  function drawCell(c, q, y, s, g) {
+  function drawCell(c, q, y, s, g, x = 0, r = 0) {
     const st = c.el.style;
     let wrote = false;
     if (q !== c.q) {
@@ -3980,10 +4007,12 @@ export default async function activate(kopuz) {
       c.q = q;
       wrote = true;
     }
-    if (y !== c.y || s !== c.s) {
+    if (y !== c.y || s !== c.s || x !== c.dx || r !== c.r) {
       c.y = y;
       c.s = s;
-      st.transform = s !== 1 ? `translateY(${-y}px) scale(${s})` : y ? `translateY(${-y}px)` : '';
+      c.dx = x;
+      c.r = r;
+      st.transform = x || r ? `translate(${x}px,${-y}px) rotate(${r}deg) scale(${s})` : s !== 1 ? `translateY(${-y}px) scale(${s})` : y ? `translateY(${-y}px)` : '';
       wrote = true;
     }
     if (g !== c.g) {
@@ -4012,7 +4041,7 @@ export default async function activate(kopuz) {
     for (const c of pc.cells) {
       const q = p ? clamp((front - c.x + KAR_PAD) / (c.w + 2 * KAR_PAD + KAR_EDGE), 0, 1) : 0;
       karMotion(kar, pc, c, ph ? ph * 1e9 : t);
-      if (drawCell(c, Math.round(q * 250) / 250, Math.round(karY * 20) / 20, Math.round(karS * 500) / 500, Math.round(karG * 50) / 50)) moved = true;
+      if (drawCell(c, Math.round(q * 250) / 250, Math.round(karY * 20) / 20, Math.round(karS * 500) / 500, Math.round(karG * 50) / 50, Math.round(karX * 20) / 20, Math.round(karR * 10) / 10)) moved = true;
     }
     return moved;
   }
@@ -4025,6 +4054,8 @@ export default async function activate(kopuz) {
   function buildCells(it, kar, letters) {
     const range = document.createRange();
     const made = [];
+    const over = Math.max(0, ...it.pieces.map((pc) => pc.e));
+    let seed = 0;
     for (const pc of it.pieces) {   // read everything, then write: one layout, not one per word
       const node = pc.el.firstChild;
       const box = pc.el.getBoundingClientRect();
@@ -4056,11 +4087,12 @@ export default async function activate(kopuz) {
       pc.lift = Math.max(1, Math.round(fs * 0.09));   // whole pixels: a letter that rests raised stays sharp
       pc.held = kar === 'glide' && dur >= HELD_MS ? clamp((dur - 500) / 1400, 0.3, 1) : 0;
       pc.swell = dur * 0.8 + 200;
+      pc.over = over;
       pc.ph = 2;   // not drawn yet
       pc.cells = cells.map((c, i) => {
         const rtl = KAR_RTL.test(c.g);
         const win = h('b', {}, h('b', { 'data-t': c.g }));
-        const glow = kar === 'glow' || kar === 'neon' || pc.held ? h('u', { 'data-t': c.g, style: 'opacity:0', ...(kar === 'neon' ? { class: 'lp-neon' } : {}) }) : null;
+        const glow = kar === 'glow' || kar === 'neon' || kar === 'shout' || pc.held ? h('u', { 'data-t': c.g, style: 'opacity:0', ...(kar === 'neon' ? { class: 'lp-neon' } : kar === 'shout' ? { class: 'lp-hot' } : {}) }) : null;
         const el = h('i', {
           class: `lp-c${rtl ? ' lp-rtl' : ''}${KAR_WHOLE.test(c.g) ? ' lp-join' : ''}`, 'aria-hidden': 'true', 'data-t': c.g,
           style: `left:${(c.left * 100).toFixed(3)}%;width:calc(${(c.share * 100).toFixed(3)}% + ${2 * KAR_PAD}em)${c.row ? `;--lp-row:${c.row}` : ''}`,
@@ -4068,8 +4100,8 @@ export default async function activate(kopuz) {
         pc.el.appendChild(el);
         const from = pc.s + dur * (c.x / (w + KAR_EDGE + KAR_PAD));
         const swell = pc.s + (dur * 0.35 * i) / cells.length;
-        const end = Math.max(from + KAR_TAIL[kar], pc.held ? swell + pc.swell : 0);
-        return { el, win, glow, rtl, x: c.x, w: c.w, at: from, swell, end, state: '', q: 0, y: 0, s: 1, g: 0 };
+        const end = kar === 'shout' ? over + SHOUT_OUT : Math.max(from + KAR_TAIL[kar], pc.held ? swell + pc.swell : 0);
+        return { el, win, glow, rtl, x: c.x, w: c.w, at: from, swell, end, seed: seed++, state: '', q: 0, y: 0, s: 1, g: 0, dx: 0, r: 0 };
       });
       pc.tail = Math.max(0, ...pc.cells.map((c) => c.end - pc.e));
     }
@@ -4095,7 +4127,7 @@ export default async function activate(kopuz) {
   function startLine(it, from) {
     if (it.kar && it.out) dropCells(it);   // it came back while it was still settling
     if (it.kar || !it.pieces.length) return;
-    const kar = karStyle();
+    const kar = karOf(it);
     if (!buildCells(it, kar, dispMode() !== 'word')) return;
     it.kar = kar;
     it.from = from;
@@ -4124,7 +4156,7 @@ export default async function activate(kopuz) {
       }
       pc.el.classList.add('lp-mv', 'lp-fly');
       for (const c of pc.cells) {
-        c.end = [c.y, c.s, c.g];
+        c.end = [c.y, c.s, c.g, c.dx, c.r];
         if (c.q < 1) it.unlit = true;
       }
     }
@@ -4154,7 +4186,7 @@ export default async function activate(kopuz) {
       const left = 1 - k * k * (3 - 2 * k);
       for (const pc of it.pieces) {
         if (pc.up) pc.el.style.transform = `translateY(${-Math.round(pc.up * left * 20) / 20}px)`;
-        if (pc.cells) for (const c of pc.cells) drawCell(c, c.q, Math.round(c.end[0] * left * 20) / 20, Math.round((1 + (c.end[1] - 1) * left) * 500) / 500, Math.round(c.end[2] * left * 50) / 50);
+        if (pc.cells) for (const c of pc.cells) drawCell(c, c.q, Math.round(c.end[0] * left * 20) / 20, Math.round((1 + (c.end[1] - 1) * left) * 500) / 500, Math.round(c.end[2] * left * 50) / 50, Math.round(c.end[3] * left * 20) / 20, Math.round(c.end[4] * left * 10) / 10);
       }
       // Letters the line ended before reaching: they take the line's own brightness.
       if (it.unlit) setRest(it, karRest + (1 - karRest) * k);
@@ -4172,11 +4204,12 @@ export default async function activate(kopuz) {
     const units = plain || mode === 'line' ? null : ln.units && ln.units.length ? ln.units : guessOn() ? guessUnits(ln, nextStart) : null;
     const kids = units ? unitNodes(units, pieces) : [ln.text];
     const duet = !!(ln.oppositeTurn || ln.agent === 'v2');
-    const it = { kind: 'line', duet, startMs: ln.startMs, endMs: ln.endMs, pieces, kar: '', out: 0, from: 0, since: 0, top: 0, h: 0, hidAt: 0, gone: false, rows: null, el: null };
+    const shout = !plain && shoutsShown() && isShout(vsRef.key, ln);
+    const it = { kind: 'line', duet, shout, ln, startMs: ln.startMs, endMs: ln.endMs, pieces, kar: '', out: 0, from: 0, since: 0, top: 0, h: 0, hidAt: 0, gone: false, rows: null, el: null };
     it.rows = { t: h('div', { class: 'lp-xl', dir: 'auto' }), p: h('div', { class: 'lp-xl lp-ph', dir: 'auto' }) };
     it.rows.t.hidden = true;
     it.rows.p.hidden = true;
-    const cls = `lp-line${duet ? ' lp-duet' : ''}${plain ? ' lp-pl' : ''}${plain && !ln.text.trim() ? ' lp-blank' : ''}`;
+    const cls = `lp-line${duet ? ' lp-duet' : ''}${shout ? ' lp-shout' : ''}${plain ? ' lp-pl' : ''}${plain && !ln.text.trim() ? ' lp-blank' : ''}`;
     it.el = h('div', {
       class: cls,
       ...dirOf(ln.text),
@@ -4227,6 +4260,72 @@ export default async function activate(kopuz) {
     kind: 'gap', duet: false, startMs, endMs, pieces: [], top: 0, h: 0, hidAt: 0, gone: false,
     el: h('div', { class: 'lp-gap' }, h('i', null), h('i', null), h('i', null)),
   });
+
+  // ---- Shouted lines ---------------------------------------------------------
+  // The user marks them, for good, by pointing at a line or with S while it is sung. A mark is the line's text and
+  // start, so it stays on its line when the song gets better timed lyrics or another source.
+
+  const SHOUT_NEAR_MS = 6000;   // the same words this close are the same line; a chorus comes back later than that
+  const plainText = (v) => String(v || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+  const shoutAt = (list, ln) => {
+    const x = plainText(ln.text);
+    let best = -1;
+    list.forEach((m, i) => {
+      const off = Math.abs(m.t - ln.startMs);
+      if (m.x === x && off < SHOUT_NEAR_MS && (best < 0 || off < Math.abs(list[best].t - ln.startMs))) best = i;
+    });
+    return best;
+  };
+  const isShout = (key, ln) => { const l = shouts.get(key); return !!l && shoutAt(l, ln) >= 0; };
+
+  /** Give every line the look its mark asks for. A shouted line has other letters, so its cells are made anew. */
+  function paintShouts() {
+    if (!vs || vs.plain) return;
+    let changed = false;
+    for (const it of vs.items) {
+      const on = it.kind === 'line' && shoutsShown() && isShout(vs.key, it.ln);
+      if (it.kind !== 'line' || on === it.shout) continue;
+      it.shout = on;
+      it.el.classList.toggle('lp-shout', on);
+      dropCells(it);
+      changed = true;
+    }
+    if (!changed) return;
+    vs.out = vs.out.filter((it) => it.kar);
+    setActive(vs.active);
+    kick();
+  }
+
+  async function toggleShout(it) {
+    if (!it || it.kind !== 'line' || !track || !vs || vs.key !== track.key || !String(it.ln.text || '').trim()) return;
+    if (!shoutsShown()) await kopuz.settings.set('shoutLines', true);
+    const tr = track;
+    const list = [...(shouts.get(tr.key) || [])];
+    const at = shoutAt(list, it.ln);
+    if (at >= 0) list.splice(at, 1); else list.push({ t: it.ln.startMs, x: plainText(it.ln.text) });
+    if (list.length) shouts.set(tr.key, list); else shouts.delete(tr.key);
+    paintShouts();
+    syncShoutBtn(it);
+    kopuz.ui.toast(at >= 0 ? 'Not a shouted line any more' : 'Marked as shouted');
+    if (!await writeTrack(tr, { shout: list.length ? list : undefined })) kopuz.ui.toast('The mark could not be saved');
+  }
+
+  /** The one button that marks a line: it sits in whichever line the pointer is on. */
+  function syncShoutBtn(it) {
+    const label = it.shout ? 'Shouted: press to undo (S)' : 'Mark as shouted (S)';
+    ui.shoutBtn.title = label;
+    ui.shoutBtn.setAttribute('aria-label', label);
+    ui.shoutBtn.setAttribute('aria-pressed', String(!!it.shout));
+  }
+  function moveShoutBtn(e) {
+    if (!vs || vs.plain) return;
+    const el = e.target.closest && e.target.closest('.lp-line');
+    if (!el || ui.shoutBtn.parentNode === el) return;
+    const it = vs.items.find((x) => x.el === el);
+    if (!it || !String(it.ln.text || '').trim()) return;
+    syncShoutBtn(it);
+    el.appendChild(ui.shoutBtn);
+  }
 
   /** Lines and instrumental gaps in time order. */
   function buildItems(vsRef, src, mode) {
@@ -4481,13 +4580,14 @@ export default async function activate(kopuz) {
       const n = ai < 0 ? i + 1 : Math.abs(i - ai);
       const hid = !browse && ((before && n > showBefore) || (after && n > showAfter));
       if (!hid) it.hidAt = 0; else if (!it.hidAt) it.hidAt = performance.now();
-      const cls = `${it.kind === 'gap' ? 'lp-gap' : 'lp-line'}${it.duet ? ' lp-duet' : ''}`
+      const cls = `${it.kind === 'gap' ? 'lp-gap' : 'lp-line'}${it.duet ? ' lp-duet' : ''}${it.shout ? ' lp-shout' : ''}`
         + (d === 0 ? ' lp-on' : d === 1 ? ' lp-d1' : d === 2 ? ' lp-d2' : ' lp-far')
         + (before ? ' lp-pre' : '') + (after ? ' lp-post' : '') + (hid ? ' lp-hid' : '') + (it.gone ? ' lp-gone' : '')
         + (it.kar ? ' lp-kar' : '') + (it.out ? ' lp-out' : '') + (i === co ? ' lp-co' : '');
       if (it.el.className !== cls) it.el.className = cls;
       if (i !== ai && i !== co && it.kar) endLine(it, i === was || i === wasCo);
     });
+    root.classList.toggle('lp-loud', !!(cur && cur.shout));
     measure();
     holdFades();
     if (ai !== was && demo && demo.swap) demo.swap();   // the settings' preview sings the same line
@@ -5864,6 +5964,10 @@ export default async function activate(kopuz) {
       h('div', { class: 'lp-rdiv' }),
       ui.settingsBtn, ui.fsBtn);
     ui.stage = h('div', { class: 'lp-stage' });
+    ui.shoutBtn = h('button', {
+      type: 'button', class: 'lp-shb', tabindex: '-1',
+      onclick: (e) => { e.stopPropagation(); const el = ui.shoutBtn.parentNode; toggleShout(vs && vs.items.find((x) => x.el === el)); },
+    }, h('i', { class: 'fa-solid fa-bullhorn', 'aria-hidden': 'true' }));
     ui.barThumb = h('i');
     ui.barNow = h('b');
     ui.nowIcon = h('i', { class: 'fa-solid fa-arrow-down', 'aria-hidden': 'true' });
@@ -5928,6 +6032,7 @@ export default async function activate(kopuz) {
       root.classList.add('lp-ptr');
       resting = kopuz.setTimeout(rest, 1500);
     }, { passive: true });
+    kopuz.dom.on(ui.stage, 'pointerover', moveShoutBtn, { passive: true });
     kopuz.dom.on(ui.stage, 'pointerdown', (e) => {
       if (e.button !== 0 || !open || !vs || vs.plain || editingNow()) return;
       browseDrag = { y: e.clientY, moved: false, at: e.timeStamp, v: 0 };
@@ -5970,6 +6075,9 @@ export default async function activate(kopuz) {
       if (open && !editingNow() && !e.ctrlKey && !e.altKey && !e.metaKey && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName || '')) {
         if (e.key === 'f' || e.key === 'F' || (e.key === 'Escape' && freqOpen && !browse)) {
           e.preventDefault(); e.stopPropagation(); toggleFreq(e.key === 'Escape' ? false : undefined); return;
+        }
+        if ((e.key === 's' || e.key === 'S') && !e.repeat && vs && !vs.plain) {
+          e.preventDefault(); e.stopPropagation(); toggleShout(vs.items[vs.active]); return;
         }
       }
       if (!open || !vs || vs.plain || editingNow()) return;
@@ -7577,6 +7685,7 @@ export default async function activate(kopuz) {
     if (wasOpen && open) themeOnRoot();
     loadCoverTint(track);
     applyLook();
+    paintShouts();
     syncViz();
     syncRailButtons();
     if (railState.pop) refreshPop(railState.pop);
@@ -7603,6 +7712,7 @@ export default async function activate(kopuz) {
     if (open) {
       showOffset();
       applyLook();
+      if (vs && vs.key === key) paintShouts();
       if (railState.pop === 'track') refreshPop('track');
     }
   }));
@@ -7805,6 +7915,18 @@ const LP_CSS = `
 .lp-c.lp-lit::before,.lp-c>b>b::before{color:var(--lp-sung,var(--lp-lit))}
 .lp-line.lp-on:not(.lp-kar):not(.lp-pl){color:var(--lp-sung,var(--lp-lit))}
 .lp-line:not(.lp-kar) .lp-u{transition:color .5s ease}
+.lp-line{position:relative}
+.lp-line.lp-shout{text-transform:uppercase;font-weight:900;letter-spacing:.012em}
+.lp-line.lp-shout .lp-xl{text-transform:none;font-weight:var(--lp-ow,600);letter-spacing:0}
+.lp-c>u.lp-hot::before{text-shadow:0 0 .06em #ffd9b0,0 0 .26em #ff5a2c,0 0 .7em color-mix(in srgb,#ff2a12 75%,transparent)}
+.lp-root:not(.lp-mo) .lp-line.lp-on.lp-shout{animation:lp-slam .5s cubic-bezier(.2,.9,.25,1)}
+@keyframes lp-slam{0%{scale:1.22;rotate:-.8deg}30%{scale:.975;rotate:.5deg}55%{scale:1.02;rotate:-.2deg}100%{scale:1;rotate:0deg}}
+.lp-root.lp-loud:not(.lp-browse) .lp-line:not(.lp-on):not(:hover){opacity:calc(var(--lp-d1,.37)*.45)}
+.lp-shb{position:absolute;top:50%;inset-inline-end:0;width:34px;height:34px;margin-top:-17px;border:0;border-radius:50%;background:color-mix(in srgb,var(--lp-lit) 12%,transparent);color:var(--lp-lit);font-size:14px;letter-spacing:0;opacity:0;pointer-events:none;cursor:pointer;transition:opacity .15s ease,background .15s ease}
+.lp-line.lp-duet>.lp-shb{inset-inline-end:auto;inset-inline-start:0}
+.lp-root.lp-ptr:not(.lp-drag) .lp-line:hover>.lp-shb,.lp-shb:hover{opacity:.75;pointer-events:auto}
+.lp-shb:hover{opacity:1!important;background:color-mix(in srgb,var(--lp-lit) 22%,transparent)}
+.lp-shb[aria-pressed=true]{color:#ff7a4a}
 .lp-glow .lp-c.lp-lit::before,.lp-glow .lp-c>b>b::before,.lp-glow .lp-line.lp-on:not(.lp-kar):not(.lp-pl),.lp-glow .lp-line.lp-kar .lp-u.lp-sung{text-shadow:0 0 calc(.5em * (var(--lp-gk,0) + .7 * var(--lp-beat,0))) color-mix(in srgb,var(--lp-sung,var(--lp-lit)) calc(min(1, var(--lp-gk,0) + .5 * var(--lp-beat,0)) * 90%),transparent)}
 .lp-line.lp-kar .lp-c{display:block}
 .lp-u.lp-fly>.lp-c,.lp-line.lp-out .lp-sung{will-change:transform}
