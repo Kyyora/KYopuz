@@ -444,7 +444,7 @@ internal static class KyUpdates
 
     private static string Parts(params string[] parts) => string.Join(" · ", parts.Where(part => part.Length > 0));
 
-    internal static void Header(StackPanel body, string text) =>
+    private static void Header(StackPanel body, string text) =>
         body.Children.Add(new TextBlock { Text = text, Style = Application.Current.Resources["BodyStrongTextBlockStyle"] as Style, Margin = new Thickness(0, 28, 0, 8), Tag = "section-header" });
 
     /// <summary>A card as the app's settings draw them, so that the Kopuz look dresses it the same.</summary>

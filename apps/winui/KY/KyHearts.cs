@@ -112,11 +112,13 @@ internal static class KyHearts
     public static void Fill(StackPanel body, string name)
     {
         if (!KyUpdates.Here) return;
-        KyUpdates.Header(body, "Favorites");
         var toggle = new ToggleSwitch { IsOn = On, OnContent = WireText.T("On"), OffContent = WireText.T("Off"), MinWidth = 0 };
         AutomationProperties.SetName(toggle, "Same favorites here and on Jellyfin");
         var card = KyUpdates.Card(body, "\uEB51", toggle);
         card.Name = name;
+        // Right below the music sources, which it is about.
+        body.Children.Remove(card);
+        body.Children.Insert(Math.Min(2, body.Children.Count), card);
         var asking = false;
         void Show() => KyUpdates.Say(card, "Same favorites here and on Jellyfin", asking ? "Comparing both sides…"
             : "A song you favorite on one side is a favorite on the other, and removing it counts too. For songs that are the same files on both." + (On && _said.Length > 0 ? "\n" + _said : ""));
