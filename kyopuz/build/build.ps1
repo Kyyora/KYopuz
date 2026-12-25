@@ -70,7 +70,7 @@ if ($Since) {
     if ($news.Count -gt 8) { $rest = $news.Count - 7; $news = $news[0..6] + "and $rest smaller changes" }
 }
 # Kopuz's own release notes, for the cards on the Updates page (kopuz-notes.ps1; empty when GitHub can't say).
-$notes = @(& "$here\kopuz-notes.ps1" -Tag $Tag -Since $Since | ConvertFrom-Json -NoEnumerate)
+$notes = & "$here\kopuz-notes.ps1" -Tag $Tag -Since $Since | ConvertFrom-Json -NoEnumerate
 # From us: this version's part of the changelog.
 $part = ((Get-Content "$repo\kyopuz\CHANGELOG.md" -Raw) -split '(?m)^## ' | Where-Object { $_ -match "^$([regex]::Escape($version.ours))(\s|$)" } | Select-Object -First 1)
 if (-not $part) { Stop-Build "CHANGELOG.md says nothing about $($version.ours)" }
