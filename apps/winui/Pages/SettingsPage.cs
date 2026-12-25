@@ -416,6 +416,7 @@ public sealed partial class SettingsPage : KopuzPage
 
     internal static async Task<bool> ApplyAsync(ConfigEdit edit)
     {
+        if (KY.KyCard.Take(edit)) return true;
         try
         {
             var report = await Session.Daemon.Api.EditConfigAsync(new EditConfigRequest { Edits = { edit } }, cancellationToken: Session.Lifetime);
@@ -1288,6 +1289,7 @@ public sealed partial class SettingsPage : KopuzPage
     {
         Header("Integrations");
         var integrations = await Session.Daemon.Api.GetIntegrationsAsync(new GetIntegrationsRequest(), cancellationToken: token);
+        KY.KyCard.Own(integrations);
         token.ThrowIfCancellationRequested();
         if (integrations.Integrations.Count == 0)
         {
@@ -1310,6 +1312,7 @@ public sealed partial class SettingsPage : KopuzPage
                                 var request = new SetIntegrationSettingsRequest { Id = integration.Id };
                                 request.Values.AddRange(form.Answers(secret: false, changesOnly: true));
                                 request.Values.AddRange(form.Answers(secret: true));
+                                KY.KyCard.Take(request);
                                 if (request.Values.Count > 0) await Session.Daemon.Api.SetIntegrationSettingsAsync(request, cancellationToken: cancel);
                                 return null;
                             })) Reload();
@@ -1364,7 +1367,7 @@ public sealed partial class SettingsPage : KopuzPage
                     clear.Click += async (_, _) =>
                     {
                         if (!await Dialogs.ConfirmDestructiveAsync($"Disconnect {name}?", "Kopuz forgets its settings and sign-in.", "Disconnect")) return;
-                        if (await Session.Try(cancel => Session.Daemon.Api.ClearIntegrationAsync(new IntegrationId { Id = integration.Id }, cancellationToken: cancel).ResponseAsync))
+                        if (KY.KyCard.Clear(integration.Id) || await Session.Try(cancel => Session.Daemon.Api.ClearIntegrationAsync(new IntegrationId { Id = integration.Id }, cancellationToken: cancel).ResponseAsync))
                             Reload();
                     };
                     controls.Children.Add(clear);

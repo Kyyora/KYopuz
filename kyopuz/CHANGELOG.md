@@ -15,9 +15,9 @@ releases show these lines as they stand here. What is new in Kopuz itself is add
 - **Long lists stay where you are** while Kopuz checks your songs at the start, instead of jumping back to the top
 
 ### Fixed
+- **Discord shows the cover you see in the player**, when "Upload covers Discord can't reach" is on in Settings › Integrations
 - **No more short loud burst** when a song goes on after you paused it and turned the volume down
-- Switches that are off stand still when you open a settings tab
-- Every music source has its icon, and its circle stays green or red whatever the colours around it. Song lengths, the play circle and its hint are no longer cut off
+- Music sources all have their icon and a circle that stays green or red, switches that are off stand still, and song lengths and the play circle are no longer cut off
 
 ## 1.0.0-beta.1
 

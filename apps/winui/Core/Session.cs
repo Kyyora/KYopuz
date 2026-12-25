@@ -249,6 +249,7 @@ internal static partial class Session
     public static void ApplyConfigView(ConfigView? view)
     {
         if (view is null) return;
+        KY.KyCard.Own(view);
         if (_configRevision is { } seen && view.Revision < seen) return;
         _configRevision = view.Revision;
         ConfigView = view;

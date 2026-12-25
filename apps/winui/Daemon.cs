@@ -702,6 +702,7 @@ public sealed class Daemon : INotifyPropertyChanged, IDisposable
         start.ArgumentList.Add("--socket");
         start.ArgumentList.Add($@"\\.\pipe\{PipeName}");
         start.ArgumentList.Add("--exit-with-app");
+        KY.KyCard.Hold(start);
         try
         {
             _spawnedProcess?.Dispose();
