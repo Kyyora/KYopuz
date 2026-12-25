@@ -1,6 +1,6 @@
 [package]
 name = "KYopuz"
-version = "1.0.0-beta.1"
+version = "1.0.0-beta.2"
 edition = "2024"
 license = "EUPL-1.2"
 publish = false
