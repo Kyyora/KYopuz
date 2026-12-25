@@ -7,17 +7,17 @@ releases show these lines as they stand here. What is new in Kopuz itself is add
 
 ### New
 - **The Songs page**: shuffle mixes the list itself and plays it in the order you see, and every sort goes both ways
-- **Lyrics+ has Looks**: seven ready styles, colours from the cover in the words and behind them, a glow, three new letter effects (Pop, Jelly, Neon), words light up even in songs only timed by line, and the dots in a pause count down in more songs
-- **A sound visualizer in Lyrics+**: bars under the lyrics, or colours and a glow that pulse with the beat
+- **Lyrics+ has Looks**: seven ready styles, colours from the cover in the words and behind them, a glow and three new letter effects (Pop, Jelly, Neon)
+- **Lyrics+ follows the singing better**: words light up even in songs only timed by line, two singers at once both light up, each on their own side, and the dots in a pause count down in more songs
+- **A sound visualizer in Lyrics+**: bars under the lyrics, or colours and a glow that pulse with the beat; press **F** for a frequency view that names the sounds that stick out, like harsh S and T sounds
+- **What's new in Kopuz**, as Kopuz itself writes it, on the Updates page
 
 ### Better
-- **A new look is there in about a second**, and the music plays on; **Settings open about twice as fast**
-- **Long lists stay where you are** while Kopuz checks your songs at the start, instead of jumping back to the top
+- **A new look is there in about a second**, and the music plays on; **Settings open about twice as fast**; long lists stay where you are while Kopuz checks your songs; less work while other windows cover the app
 
 ### Fixed
 - **Discord shows the cover you see in the player**, when "Upload covers Discord can't reach" is on in Settings › Integrations
-- **No more short loud burst** when a song goes on after you paused it and turned the volume down
-- Music sources all have their icon and a circle that stays green or red, switches that are off stand still, and song lengths and the play circle are no longer cut off
+- **No more short loud burst** when a song goes on after you paused it; music sources all have their icon and a circle that stays green or red, and song lengths are no longer cut off
 
 ## 1.0.0-beta.1
 

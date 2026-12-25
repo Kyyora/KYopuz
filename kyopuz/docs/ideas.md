@@ -20,6 +20,11 @@ copies its code, and nothing may use its servers: they only allow their own app.
   off in Appearance › Karaoke. The source line at the bottom says "words guessed".
 - **Pause dots in more songs**: a long empty timed line (how most LRC files write a pause) shows the dots, and the
   dots fill one by one as the next line comes nearer.
+- **Frequency view** (F, or Frequencies on the side): 120 bands of a twelfth of an octave from the helper (only while
+  it is open), the song's average, peaks held for a moment, and up to three "spots" that keep sticking out, named
+  (Boom, Mud, Honk, Harsh, S and T, Fizz) with their frequency, to cut in an equalizer outside.
+- **Two singers at once**: a line still sung when the next starts stays lit with it. TTML singers (`ttm:agent`) now
+  put the second singer on the other side.
 
 ## Lyrics+: next, small
 
@@ -27,7 +32,7 @@ copies its code, and nothing may use its servers: they only allow their own app.
 |---|---|---|
 | A separate font, size and colour for the translation and the pronunciation | ivLyrics | Sizes and see-through already there; add colour and font |
 | An outline or a shadow under the words, for bright album covers | ivLyrics | CSS only |
-| Singers in a duet in two colours | ivLyrics | The lyrics already know which singer sings (duet lines) |
+| Singers in a duet in two colours | ivLyrics | The lyrics know which singer sings; the sides are done |
 | A keyboard shortcut for every button on the right | ivLyrics | `kopuz.keys.bind` is there |
 | Show the next line early, faded, a moment before it is sung | | View only |
 
@@ -50,6 +55,18 @@ copies its code, and nothing may use its servers: they only allow their own app.
 | Lyrics on the desktop, above other windows | ivLyrics (Overlay) | A small window of its own in `apps/winui/KY` |
 | Kinetic lyrics: one or two big words at a time, full screen | ivLyrics (Motion) | A new view mode in Lyrics+ |
 | Better word timing from the sound itself | ivLyrics | Finds where the voice starts; heavy, so only on request |
+
+## Speed (a check by Gemini, 25 Dec)
+
+Done in our code: the visualizer and the moving colours rest while other windows cover the app; silence is sent once;
+the cover check on every layout pass is shared per frame; the covered-window check slows down once covered; a blurred
+background asks for a small cover; Discord covers already sent are not read again.
+
+In Kopuz's code, so not ours to change (one-line hooks only): every start of the engine reads the tags of every song
+in the folders again, four at a time, with no "unchanged" check (`daemon/reader/src/scanner.rs`,
+`daemon/core/src/folder_scan.rs`); large local covers are read from the disk again each time instead of kept
+(`daemon/core/src/artwork.rs`); Jellyfin covers are fetched again every week though their address says they did not
+change; artist photos are looked for again 20 s after every start.
 
 ## Not for us
 
