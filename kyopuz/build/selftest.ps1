@@ -8,8 +8,10 @@ $ErrorActionPreference = 'Stop'
 $App = (Resolve-Path $App).Path
 $box = Join-Path ([IO.Path]::GetTempPath()) "kyopuz-selftest-$PID"
 $report = Join-Path $box 'report.json'
-foreach ($d in 'AppData\Roaming', 'AppData\Local\Temp', 'AppData\Local\kopuz-nightly\WinUI', 'Music') { New-Item -ItemType Directory -Force (Join-Path $box $d) | Out-Null }
+foreach ($d in 'AppData\Roaming', 'AppData\Local\Temp', 'AppData\Local\kopuz-nightly\WinUI', 'Music', 'Empty') { New-Item -ItemType Directory -Force (Join-Path $box $d) | Out-Null }
 Set-Content (Join-Path $box 'AppData\Local\kopuz-nightly\WinUI\look') $Look -NoNewline
+# Else the service begins with reading the PC's own Music folder.
+$settings = Join-Path $box 'settings.toml'; Set-Content $settings "music_directory = ['$box\Empty']"
 
 # A moment of silence with the tags and the cover a song has: enough for rows, an album page and an artist page.
 $cover = [Convert]::FromBase64String('iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAdUlEQVR42u3PMRHAMAwEsAILEoPobBCdA6JzQBRWMbxn3YmArq9WpkM7dDKXgICAgICAgICAgMA48NbKdGiHTkZAQEBAQEBAQEBAYB54amU6tEMnIyAgICAgICAgICAwD9y1Mh3aoZMREBAQEBAQEBAQEBgHfq/54Tz8eDQTAAAAAElFTkSuQmCC')
@@ -45,6 +47,7 @@ $pipe = "\\.\pipe\kyopuz-selftest-$PID"
 $set = @{
     USERPROFILE = $box; APPDATA = "$box\AppData\Roaming"; LOCALAPPDATA = "$box\AppData\Local"; TEMP = "$box\AppData\Local\Temp"; TMP = "$box\AppData\Local\Temp"
     KOPUZ_SOCKET = $pipe; KOPUZD = "$App\kopuzd.exe"; KOPUZ_WINDOW_LOG = '1'
+    KOPUZ_CONFIG_PATH = $settings
     KYOPUZ_SELFTEST = $report; KYOPUZ_SELFTEST_MUSIC = "$box\Music"; KYOPUZ_PROGRAM = $null; KYOPUZ_HOME = $null; KYOPUZ_DATA = $null
 }
 if ($Lyrics) {
