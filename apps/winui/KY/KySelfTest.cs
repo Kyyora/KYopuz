@@ -79,6 +79,12 @@ internal static partial class KySelfTest
                 SettingsPage.KyShow("Updates");
                 await Task.Delay(700);
                 if (window.KyPage is not SettingsPage) Fail("the Updates tab did not open");
+                foreach (var tab in new[] { "Library", "Appearance" })
+                {
+                    SettingsPage.KyShow(tab);
+                    await Task.Delay(700);
+                    if (KySettings.Missing(tab) is { } what) Fail($"settings, {tab}: {what}");
+                }
                 Session.Navigate(typeof(HomePage));
                 await Task.Delay(300);
             });

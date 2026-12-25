@@ -180,6 +180,7 @@ public sealed partial class SettingsPage : KopuzPage
         _body.Children.Clear();
         AddAppearance();
         _body.Children.Add(Disconnected());
+        KY.KySettings.Arrange(_body, "");
         KY.KyUpdates.Fill(_body);
     }
 
@@ -243,6 +244,7 @@ public sealed partial class SettingsPage : KopuzPage
 
     private void ApplySearchFilter()
     {
+        KY.KySettings.Arrange(_body, _category);
         var q = _search;
         if (_noMatches is not null)
         {
@@ -587,7 +589,15 @@ public sealed partial class SettingsPage : KopuzPage
     private void AddAppearance()
     {
         Header("Appearance");
-        _body.Children.Add(KY.Looks.Card());
+        var looks = new[] { new Choice<Look>("Windows", Look.Windows), new("Kopuz", Look.Kopuz) };
+        var look = new ComboBox { ItemsSource = looks, MinWidth = 220, SelectedItem = looks.First(choice => choice.Value == Session.Window.Look) };
+        look.SelectionChanged += (_, _) =>
+        {
+            if (look.SelectedItem is not Choice<Look> chosen || chosen.Value == Session.Window.Look) return;
+            Session.Window.Look = chosen.Value;
+            Reload();
+        };
+        Card("\uE771", "Look", "Windows uses Mica and your accent colour. Kopuz uses the Kopuz app's themes.", look);
         if (Session.Config is { } cfg)
         {
             var langs = WireText.AvailableLocales.Select(entry => new Choice<string>(entry.Code == "auto" ? WireText.T(entry.Label) : entry.Label, entry.Code));
@@ -595,7 +605,6 @@ public sealed partial class SettingsPage : KopuzPage
                 Picker(string.IsNullOrEmpty(cfg.Language) ? "auto" : cfg.Language, langs, value => new ConfigEdit { Language = value }, translateLabels: false),
                 SettingKey.Language);
         }
-        if (Session.Window.CanResizeInterface) Card("\uE8A3", "Interface size", "Scales text and controls across the whole app.", InterfaceSizePicker());
         if (Session.Window.Look == Look.Windows)
         {
             var themes = new[]
@@ -646,24 +655,6 @@ public sealed partial class SettingsPage : KopuzPage
 
         AddSwatches();
         AddCustomThemes();
-    }
-
-    /// <summary>Follows the keyboard and the wheel, which change the size while this page is open.</summary>
-    private static ComboBox InterfaceSizePicker()
-    {
-        var window = Session.Window;
-        var sizes = MainWindow.InterfaceSizes.Select(value => new Choice<double>(MainWindow.InterfaceSizeLabel(value), value)).ToArray();
-        var picker = new ComboBox { ItemsSource = sizes, MinWidth = 220 };
-        void Follow() => picker.SelectedItem = sizes.First(choice => choice.Value == window.InterfaceSize);
-        Follow();
-        // Once the list has closed, so it is not left at the old size.
-        picker.SelectionChanged += (_, _) => picker.DispatcherQueue.TryEnqueue(() =>
-        {
-            if (picker.SelectedItem is Choice<double> chosen) window.InterfaceSize = chosen.Value;
-        });
-        picker.Loaded += (_, _) => { Follow(); window.InterfaceSizeChanged += Follow; };
-        picker.Unloaded += (_, _) => window.InterfaceSizeChanged -= Follow;
-        return picker;
     }
 
     private void AddCustomThemes()
@@ -825,13 +816,26 @@ public sealed partial class SettingsPage : KopuzPage
 
     private void AddAppearanceMore(Config config)
     {
-        Header("Background");
-        Card("\uE91B", "Cover art background", "The playing song's cover behind the whole app.",
+        Header("Interface");
+        Card("\uE8B9", "Covers in song lists", null, Toggle(config.ShowRowImages, value => new ConfigEdit { ShowRowImages = value }), SettingKey.ShowRowImages);
+        Card("\uE8B7", "Show the source switcher", "The source menu in the title bar.",
+            Toggle(config.ShowSourceToggle, value => new ConfigEdit { ShowSourceToggle = value }), SettingKey.ShowSourceToggle);
+        Card("\uE81E", "Player bar position", null, Picker(config.PlayerBarPosition == PlayerBarPosition.Top ? PlayerBarPosition.Top : PlayerBarPosition.Bottom,
+            [new("Bottom", PlayerBarPosition.Bottom), new("Top", PlayerBarPosition.Top)], value => new ConfigEdit { PlayerBarPosition = value }), SettingKey.PlayerBarPosition);
+        Card("\uE916", "Reduce animations", "Turn off page transitions and visualizers.", Toggle(config.ReduceAnimations, value => new ConfigEdit { ReduceAnimations = value }), SettingKey.ReduceAnimations);
+        var snow = new ToggleSwitch { IsOn = ChristmasSnow.Enabled, OnContent = WireText.T("On"), OffContent = WireText.T("Off"), MinWidth = 0 };
+        snow.Toggled += (_, _) => ChristmasSnow.Enabled = snow.IsOn;
+        Card("\uE787", "Christmas snow", "Snow falls for a moment when Kopuz opens on Christmas Eve and Christmas Day.", snow);
+
+        Header("Now playing");
+        Card("\uE91B", "Cover art background", "Blur the song's cover behind the full-screen player.",
             Toggle(config.CoverArtBackground, value => new ConfigEdit { CoverArtBackground = value }), SettingKey.CoverArtBackground);
-        Card("\uE706", "Darken the background", "Lower lets more of the cover through.",
-            Slide(0, 95, 5, config.CoverArtDarkening, value => $"{value:0}%", value => new ConfigEdit { CoverArtDarkening = (uint)Math.Round(value) }), SettingKey.CoverArtDarkening);
-        Card("\uE790", "Blur the background", null,
-            Slide(0, 100, 5, config.CoverArtBlur, value => $"{value:0}%", value => new ConfigEdit { CoverArtBlur = (uint)Math.Round(value) }), SettingKey.CoverArtBlur);
+        Card("\uE706", "Darken the background", null,
+            Slide(0, 95, 1, config.CoverArtDarkening, value => $"{value:0}%", value => new ConfigEdit { CoverArtDarkening = (uint)Math.Round(value) }), SettingKey.CoverArtDarkening);
+        Card("\uE790", "Background blur", null,
+            Slide(0, 100, 1, config.CoverArtBlur, value => $"{value:0}%", value => new ConfigEdit { CoverArtBlur = (uint)Math.Round(value) }), SettingKey.CoverArtBlur);
+        Card("\uE740", "Use player bar in fullscreen", "Keep the standard player bar in fullscreen mode.",
+            Toggle(config.FullscreenUsePlayerBar, value => new ConfigEdit { FullscreenUsePlayerBar = value }), SettingKey.FullscreenUsePlayerBar);
         var path = UiText.Skip(new TextBlock
         {
             Text = config.CustomBackgroundPath.Length > 0 ? Path.GetFileName(config.CustomBackgroundPath) : WireText.T("None"),
@@ -848,21 +852,8 @@ public sealed partial class SettingsPage : KopuzPage
         {
             if (await ApplyAsync(new ConfigEdit { CustomBackgroundPath = "" })) Reload();
         };
-        Card("\uE8B9", "Custom background", "Shown behind the app instead of the cover.",
+        Card("\uE8B9", "Custom background", "Shown behind the full-screen player instead of the cover.",
             new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { path, choose, remove } }, SettingKey.CustomBackgroundPath);
-
-        Header("Interface");
-        Card("\uE8B9", "Covers in song lists", null, Toggle(config.ShowRowImages, value => new ConfigEdit { ShowRowImages = value }), SettingKey.ShowRowImages);
-        Card("\uE8B7", "Show the source switcher", "The source menu in the title bar.",
-            Toggle(config.ShowSourceToggle, value => new ConfigEdit { ShowSourceToggle = value }), SettingKey.ShowSourceToggle);
-        Card("\uE81E", "Player bar position", null, Picker(config.PlayerBarPosition == PlayerBarPosition.Top ? PlayerBarPosition.Top : PlayerBarPosition.Bottom,
-            [new("Bottom", PlayerBarPosition.Bottom), new("Top", PlayerBarPosition.Top)], value => new ConfigEdit { PlayerBarPosition = value }), SettingKey.PlayerBarPosition);
-        Card("\uE916", "Reduce animations", "Turn off page transitions and visualizers.", Toggle(config.ReduceAnimations, value => new ConfigEdit { ReduceAnimations = value }), SettingKey.ReduceAnimations);
-        var snow = new ToggleSwitch { IsOn = ChristmasSnow.Enabled, OnContent = WireText.T("On"), OffContent = WireText.T("Off"), MinWidth = 0 };
-        snow.Toggled += (_, _) => ChristmasSnow.Enabled = snow.IsOn;
-        Card("\uE787", "Christmas snow", "Snow falls for a moment when Kopuz opens on Christmas Eve and Christmas Day.", snow);
-        Card("\uE740", "Use player bar in fullscreen", "Keep the standard player bar in fullscreen mode.",
-            Toggle(config.FullscreenUsePlayerBar, value => new ConfigEdit { FullscreenUsePlayerBar = value }), SettingKey.FullscreenUsePlayerBar);
     }
 
     private void AddPlaybackMore(Config config, ComboBox gainModePicker)

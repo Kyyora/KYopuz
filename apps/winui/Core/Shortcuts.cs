@@ -1,9 +1,7 @@
 using System.Text.Json;
-using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Input;
 using Windows.System;
-using Windows.UI.Core;
 
 namespace Kopuz;
 
@@ -68,10 +66,7 @@ internal readonly record struct KeyChord(VirtualKey Key, VirtualKeyModifiers Mod
     }
 }
 
-/// <summary>
-/// A command a key can run: GPUI's shortcut registry, which both the sheet and the window's accelerators read.
-/// <paramref name="Also"/> are other keys for the default, such as the number pad's, that go with it when it is changed.
-/// </summary>
+/// <summary>A command a key can run: GPUI's shortcut registry, which both the sheet and the window's accelerators read.</summary>
 internal sealed record Shortcut(string Id, string Group, string Label, KeyChord Default, Action Run, KeyChord[]? Also = null)
 {
     public KeyChord? Key { get; set; } = Default;
@@ -96,7 +91,7 @@ internal static class Shortcuts
     /// <summary>Registers the commands and puts their accelerators on <paramref name="host"/>.</summary>
     public static void Install(UIElement host, IEnumerable<Shortcut> shortcuts, Func<Shortcut, bool>? canRun = null)
     {
-        if (_host is null) host.PreviewKeyDown += OnPreviewKeyDown;
+        if (_host is null) host.PreviewKeyDown += KY.KyKeys.Minus;
         _host = host;
         _canRun = canRun;
         Registered.Clear();
@@ -106,17 +101,6 @@ internal static class Shortcuts
             if (saved.TryGetValue(shortcut.Id, out var value))
                 shortcut.Key = value.Length == 0 ? null : KeyChord.Parse(value) ?? shortcut.Default;
         Apply();
-    }
-
-    /// <summary>Text boxes turn Ctrl+- into a soft hyphen before accelerators are tried, so a command on it runs from here.</summary>
-    private static void OnPreviewKeyDown(object sender, KeyRoutedEventArgs args)
-    {
-        var minus = new KeyChord((VirtualKey)0xBD, VirtualKeyModifiers.Control);
-        if (args.Key != minus.Key || args.OriginalSource is not Microsoft.UI.Xaml.Controls.TextBox) return;
-        static bool Down(VirtualKey key) => InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(CoreVirtualKeyStates.Down);
-        if (!Down(VirtualKey.Control) || Down(VirtualKey.Shift) || Down(VirtualKey.Menu) || Using(minus) is not { } shortcut) return;
-        args.Handled = true;
-        shortcut.Run();
     }
 
     /// <summary>The command already on <paramref name="chord"/>, other than <paramref name="except"/>.</summary>
@@ -146,21 +130,18 @@ internal static class Shortcuts
         _host.KeyboardAccelerators.Clear();
         foreach (var shortcut in Registered)
         {
-            if (shortcut.Key is not { } main) continue;
-            var others = main == shortcut.Default && shortcut.Also is { } also ? also.Where(chord => Using(chord) is null) : [];
-            foreach (var chord in others.Prepend(main))
+            if (shortcut.Key is not { } chord) continue;
+            var accelerator = new KeyboardAccelerator { Key = chord.Key, Modifiers = chord.Modifiers };
+            var entry = shortcut;
+            accelerator.Invoked += (_, args) =>
             {
-                var accelerator = new KeyboardAccelerator { Key = chord.Key, Modifiers = chord.Modifiers };
-                var entry = shortcut;
-                accelerator.Invoked += (_, args) =>
-                {
-                    if (_canRun is not null && !_canRun(entry)) return;
-                    args.Handled = true;
-                    entry.Run();
-                };
-                _host.KeyboardAccelerators.Add(accelerator);
-            }
+                if (_canRun is not null && !_canRun(entry)) return;
+                args.Handled = true;
+                entry.Run();
+            };
+            _host.KeyboardAccelerators.Add(accelerator);
         }
+        KY.KyKeys.Also(_host, Registered, _canRun);
         Changed?.Invoke();
     }
 

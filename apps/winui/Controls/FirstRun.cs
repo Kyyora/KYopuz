@@ -398,6 +398,22 @@ public sealed class FirstRun : Grid
 
     private UIElement LookStep()
     {
+        var window = Session.Window;
+        var windows = LookCard(global::Kopuz.Look.Windows, "Windows", "Native Windows 11 navigation, Mica and your accent color.");
+        var kopuz = LookCard(global::Kopuz.Look.Kopuz, "Kopuz", "The Kopuz app's own layout, top tabs and color themes.");
+        void Mark()
+        {
+            foreach (var (card, look) in new[] { (windows, global::Kopuz.Look.Windows), (kopuz, global::Kopuz.Look.Kopuz) })
+            {
+                var chosen = window.Look == look;
+                card.BorderBrush = global::Kopuz.Theme.Brush(chosen ? "AccentFillColorDefaultBrush" : "CardStrokeColorDefaultBrush");
+                card.BorderThickness = new Thickness(chosen ? 2 : 1);
+                AutomationProperties.SetItemStatus(card, chosen ? "Selected" : "");
+            }
+        }
+        foreach (var (card, look) in new[] { (windows, global::Kopuz.Look.Windows), (kopuz, global::Kopuz.Look.Kopuz) })
+            card.Click += (_, _) => { window.Look = look; Mark(); };
+        Mark();
         return Stack(
             Heading("Look", "Pick how Kopuz looks. Color themes are in Settings › Appearance."),
             KY.Looks.Gallery(),
