@@ -73,6 +73,15 @@ internal static partial class KySelfTest
                     await EndAsync(name, open, shown);
                     await MenusAsync(name, open, shown);
                 });
+            // Our tab of the settings, with Kopuz's notes when this version carries them.
+            await Step("the Updates tab", async () =>
+            {
+                SettingsPage.KyShow("Updates");
+                await Task.Delay(700);
+                if (window.KyPage is not SettingsPage) Fail("the Updates tab did not open");
+                Session.Navigate(typeof(HomePage));
+                await Task.Delay(300);
+            });
             foreach (var pane in new[] { SidePane.Queue, SidePane.Lyrics, SidePane.None })
             {
                 window.SetPane(pane);
@@ -105,6 +114,8 @@ internal static partial class KySelfTest
                 Keep(window);
                 return Task.CompletedTask;
             });
+            using (var sample = System.Text.Json.JsonDocument.Parse(KyNotes.Sample))
+                if (KyNotes.Cards(sample.RootElement, "1.4.0-nightly.20261224") is not { Children.Count: 1 }) Fail("Kopuz's notes are not drawn");
             Names(shown);
             await HandsAsync(window, song, shown);
             if (!window.KyBackdropWorks) Fail("the cover background does not work");

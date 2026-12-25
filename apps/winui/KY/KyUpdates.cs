@@ -20,7 +20,7 @@ internal static class KyUpdates
     private enum Way { Ask, Auto, Off }
 
     /// <summary>A version is a pair: our number and the Kopuz it is made from.</summary>
-    private sealed record Pair(string Id, string Ours, string Kopuz, IReadOnlyList<string> NewsOurs, IReadOnlyList<string> NewsKopuz, long Size = 0, bool Together = false)
+    private sealed record Pair(string Id, string Ours, string Kopuz, IReadOnlyList<string> NewsOurs, IReadOnlyList<string> NewsKopuz, long Size = 0, bool Together = false, JsonElement Notes = default)
     {
         public string Name => $"KYopuz {KyVersion.Ours(Ours)} on Kopuz {KyVersion.Kopuz(Kopuz)}";
     }
@@ -150,7 +150,8 @@ internal static class KyUpdates
     private static Pair Read(JsonElement info, string id)
     {
         IReadOnlyList<string> Lines(string of) => List(Child(info, "news"), of).Select(line => line.GetString() ?? "").ToList();
-        return new Pair(id, Text(info, "ours"), Text(info, "kopuz"), Lines("ours"), Lines("kopuz"));
+        var notes = Child(Child(info, "news"), "notes");
+        return new Pair(id, Text(info, "ours"), Text(info, "kopuz"), Lines("ours"), Lines("kopuz"), Notes: notes.ValueKind == JsonValueKind.Array ? notes.Clone() : default);
     }
 
     // ---- What the buttons do ----
@@ -393,6 +394,10 @@ internal static class KyUpdates
         };
         var card = Card(body, half.Glyph, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children = { bar, act, way } });
         var news = Card(body, "\uE946", null);
+        // Kopuz's own notes, as cards: built again only when the version they are about changes.
+        var notes = new StackPanel { Spacing = 8 };
+        if (half == Theirs) body.Children.Add(notes);
+        string? notesFor = null;
         return () =>
         {
             var working = _step == Step.Working && _busy == half;
@@ -411,8 +416,22 @@ internal static class KyUpdates
             way.IsEnabled = Here;
             var about = half.Next ?? now;
             var lines = about is null ? [] : half.News(about);
-            news.Visibility = lines.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-            if (about is not null) Say(news, $"New in {half.Name} {half.Version(about)}", string.Join("\n", lines.Select(line => "• " + line)));
+            var cards = false;
+            if (half == Theirs && (about?.Id ?? "") != notesFor)
+            {
+                notesFor = about?.Id ?? "";
+                notes.Children.Clear();
+                if (about is not null && KyNotes.Cards(about.Notes, (now ?? about).Kopuz) is { } drawn)
+                {
+                    notes.Children.Add(new TextBlock { Text = "What's new in Kopuz", Style = Application.Current.Resources["BodyStrongTextBlockStyle"] as Style, Margin = new Thickness(0, 20, 0, 4), Tag = "section-header" });
+                    notes.Children.Add(drawn);
+                }
+            }
+            if (half == Theirs) cards = notes.Children.Count > 0;
+            // With the notes there, the commit titles only add what came after the release: a nightly's.
+            var titles = lines.Count > 0 && (!cards || about!.Kopuz.Contains("nightly", StringComparison.OrdinalIgnoreCase));
+            news.Visibility = titles ? Visibility.Visible : Visibility.Collapsed;
+            if (about is not null) Say(news, cards ? "Since then" : $"New in {half.Name} {half.Version(about)}", string.Join("\n", lines.Select(line => "• " + line)));
         };
     }
 

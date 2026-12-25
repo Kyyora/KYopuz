@@ -69,6 +69,8 @@ if ($Since) {
         if ($line) { $line.Substring(0, 1).ToUpper() + $line.Substring(1) } })
     if ($news.Count -gt 8) { $rest = $news.Count - 7; $news = $news[0..6] + "and $rest smaller changes" }
 }
+# Kopuz's own release notes, for the cards on the Updates page (kopuz-notes.ps1; empty when GitHub can't say).
+$notes = @(& "$here\kopuz-notes.ps1" -Tag $Tag -Since $Since | ConvertFrom-Json -NoEnumerate)
 # From us: this version's part of the changelog.
 $part = ((Get-Content "$repo\kyopuz\CHANGELOG.md" -Raw) -split '(?m)^## ' | Where-Object { $_ -match "^$([regex]::Escape($version.ours))(\s|$)" } | Select-Object -First 1)
 if (-not $part) { Stop-Build "CHANGELOG.md says nothing about $($version.ours)" }
@@ -76,9 +78,9 @@ $mine = @($part -split "`n" | Where-Object { $_ -match '^- ' } | ForEach-Object 
 git -C $repo cat-file -e "$Tag^{commit}" 2>$null
 if ($LASTEXITCODE) { git -C $repo fetch -q --filter=blob:none https://github.com/Kopuz-org/kopuz "refs/tags/${Tag}:refs/tags/$Tag" }
 $schema = [long]((git -C $repo ls-tree -r --name-only $Tag daemon/db/migrations | Split-Path -Leaf | ForEach-Object { [regex]::Match($_, '^\d+').Value } | Where-Object { $_ } | Sort-Object { [long]$_ })[-1])
-$info = [ordered]@{ ours = $version.ours; kopuz = $Tag.TrimStart('v'); schema = $schema; made = (Get-Date).ToUniversalTime().ToString('s') + 'Z'; news = [ordered]@{ ours = $mine; kopuz = $news } }
+$info = [ordered]@{ ours = $version.ours; kopuz = $Tag.TrimStart('v'); schema = $schema; made = (Get-Date).ToUniversalTime().ToString('s') + 'Z'; news = [ordered]@{ ours = $mine; kopuz = $news; notes = $notes } }
 if ($Tag -ne $fits) { $info.app = $version.kopuz }   # the app itself is still from this one
-$info | ConvertTo-Json | Set-Content (Join-Path $app 'ky-app.json') -Encoding utf8NoBOM
+$info | ConvertTo-Json -Depth 12 | Set-Content (Join-Path $app 'ky-app.json') -Encoding utf8NoBOM
 Copy-Item $Helper "$app\KYopuz.exe"
 New-Item -ItemType Directory -Force "$app\lyrics-plus" | Out-Null
 Copy-Item "$repo\kyopuz\lyrics-plus\main.js", "$repo\kyopuz\lyrics-plus\kopuz-plugin.json" "$app\lyrics-plus"
@@ -157,12 +159,12 @@ $day = if ($short -match '^(\d{4})(\d\d)(\d\d)(?:\.(\d+))?$') { ([datetime]"$($M
 $name = { param($v) $p = $v -split '-', 2; ($p[0] -replace '^(\d+\.\d+)\.0$', '$1') + $(if ($p[1]) { ' ' + $p[1].Replace('.', ' ') }) }
 $title = "KYopuz $(& $name $version.ours) on Kopuz $(& $name ($info.kopuz -replace '-.*'))$(if ($day) { " ($day)" })"
 Set-Content (Join-Path $Out 'title.txt') $title
-$text = @("<!-- kyopuz $($info | ConvertTo-Json -Compress -Depth 5) -->", '', '### [Download KYopuz-Setup.exe](https://github.com/Kyyora/KYopuz/releases/latest/download/KYopuz-Setup.exe)', '',
+$text = @("<!-- kyopuz $($info | ConvertTo-Json -Compress -Depth 12 -EscapeHandling EscapeHtml) -->", '', '### [Download KYopuz-Setup.exe](https://github.com/Kyyora/KYopuz/releases/latest/download/KYopuz-Setup.exe)', '',
     'Already have it? **Settings › Updates** brings this to you.', '')
 if ($info.app) { $text += "> Kopuz $day changed something KYopuz builds on. This version has its new music engine; the app around it follows.", '' }
 $text += (($part -split "`n" | Select-Object -Skip 1) -join "`n" -replace '(?m)^### ', '#### ').Trim() | ForEach-Object { "## New in KYopuz $(& $name $version.ours)", '', $_, '' }
 if ($news) { $text += "## New from Kopuz", '' ; $text += $news | ForEach-Object { "- $_" }; $text += '' }
 $text += '---', "<sub>Built and tested by GitHub from [this source](https://github.com/Kyyora/KYopuz/tree/@@TAG@@). Windows may warn about an unknown publisher: *More info*, then *Run anyway*. The checksums are in SHA256SUMS.txt.</sub>"
 $text | Set-Content (Join-Path $Out 'notes.md') -Encoding utf8NoBOM
-$info | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $Out 'info.json') -Encoding utf8NoBOM
+$info | ConvertTo-Json -Depth 12 | Set-Content (Join-Path $Out 'info.json') -Encoding utf8NoBOM
 '{0}: {1:N0} MB, {2}{3}' -f $title, ((Get-Item $zip).Length / 1MB), $way, $(if ($reason) { " ($reason)" })

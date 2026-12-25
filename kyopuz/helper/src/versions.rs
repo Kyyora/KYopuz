@@ -59,6 +59,9 @@ pub struct News {
     pub ours: Vec<String>,
     #[serde(default)]
     pub kopuz: Vec<String>,
+    /// Kopuz's own release notes, as `kyopuz/build/kopuz-notes.ps1` tidies them, passed on to the app untouched.
+    #[serde(default, skip_serializing_if = "serde_json::Value::is_null")]
+    pub notes: serde_json::Value,
 }
 
 impl Info {
@@ -974,7 +977,7 @@ mod tests {
             kopuz: Version::parse(kopuz).unwrap(),
             schema,
             made: "2026-12-23T05:00:00Z".to_string(),
-            news: News { ours: vec!["Ours".to_string()], kopuz: vec!["Theirs".to_string()] },
+            news: News { ours: vec!["Ours".to_string()], kopuz: vec!["Theirs".to_string()], ..Default::default() },
         }
     }
 
@@ -1012,6 +1015,17 @@ mod tests {
         zip.start_file("kopuzd.exe", opts).unwrap();
         zip.write_all(b"daemon").unwrap();
         zip.finish().unwrap().into_inner()
+    }
+
+    #[test]
+    fn kopuz_notes_pass_through_and_old_info_still_reads() {
+        let with = r#"{"ours":"1.0.0","kopuz":"1.4.0","news":{"ours":[],"kopuz":["A"],"notes":[{"version":"1.4.0","summary":"S","sections":[]}]}}"#;
+        let info: Info = serde_json::from_str(with).unwrap();
+        let again = serde_json::to_value(&info).unwrap();
+        assert_eq!(again["news"]["notes"][0]["summary"], "S");
+        let old: Info = serde_json::from_str(r#"{"ours":"1.0.0","kopuz":"1.3.0","news":{"kopuz":["A"]}}"#).unwrap();
+        assert!(old.news.notes.is_null());
+        assert!(serde_json::to_value(&old).unwrap()["news"].get("notes").is_none(), "no empty notes are written");
     }
 
     #[test]
