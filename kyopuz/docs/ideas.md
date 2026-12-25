@@ -12,6 +12,9 @@ copies its code, and nothing may use its servers: they only allow their own app.
   helper hands Lyrics+ the cover (`kopuz.library.artwork`), which the next ideas can use too.
 - **Moving colours behind the lyrics**, from the cover (Appearance › Colour › Background). Off unless chosen; only
   transforms move, and they stand still when Motion is off.
+- **A sound visualizer** (Appearance › Colour): bars under the lyrics, or the moving colours and the glow pulse with
+  the beat. The helper listens to what Windows plays (other programs too) only while the lyrics are on screen and
+  a song plays, and hands Lyrics+ 24 levels about 30 times a second (`kopuz.audio`).
 - **Three new letter effects**: Pop, Jelly, Neon.
 - **Words light up in songs only timed by line**: the words get a guessed pace by their syllables. It can be turned
   off in Appearance › Karaoke. The source line at the bottom says "words guessed".
@@ -41,8 +44,9 @@ copies its code, and nothing may use its servers: they only allow their own app.
 
 | Idea | From | Notes |
 |---|---|---|
-| **A real sound visualizer** (bars or a ring around the cover) | ivLyrics | The bars in the player today are made up, they don't follow the music. The real thing needs the sound: the helper can listen to what Windows plays (WASAPI loopback) and send a few numbers 30 times a second. Other programs' sounds are heard too. |
-| Words that move with the beat | ivLyrics | Needs the visualizer's sound first |
+| The real sound in the full player's own bars too | | Those bars are Kopuz's and made up. A one-line hook in `NowPlayingView` could ask KY for the helper's levels |
+| Hear only Kopuz, not other programs | | Windows 11 can listen to one program (process loopback, `wasapi` has it); this PC has Windows 10 |
+| Letters that hop on the beat | ivLyrics | The levels are there now (`kopuz.audio`) |
 | Lyrics on the desktop, above other windows | ivLyrics (Overlay) | A small window of its own in `apps/winui/KY` |
 | Kinetic lyrics: one or two big words at a time, full screen | ivLyrics (Motion) | A new view mode in Lyrics+ |
 | Better word timing from the sound itself | ivLyrics | Finds where the voice starts; heavy, so only on request |

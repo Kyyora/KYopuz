@@ -2250,6 +2250,7 @@ export default async function activate(kopuz) {
     { key: 'guessWords', page: 'appearance', type: 'bool', def: true, label: 'Guess the words of line-timed lyrics', desc: 'When a song is only timed by line, its words still light up one by one, at a guessed pace.', group: 'karaoke' },
     { key: 'sungColor', page: 'appearance', type: 'select', def: 'white', custom: true, label: 'Colour of sung words', options: SUNG_COLORS.map((c) => c[0]), optLabels: Object.fromEntries(SUNG_COLORS.map((c) => [c[0], c[1]])), desc: 'The colour words take as they are sung.', group: 'colour' },
     { key: 'backdrop', page: 'appearance', type: 'select', def: 'app', label: 'Background', options: ['app', 'colours'], optLabels: { app: "The app's own", colours: 'Moving colours from the cover' }, desc: 'What is behind the lyrics. Moving colours drift slowly and stand still when Motion is off.', group: 'colour' },
+    { key: 'visualizer', page: 'appearance', type: 'select', def: 'off', label: 'Sound visualizer', options: ['off', 'bars', 'pulse', 'both'], optLabels: { off: 'Off', bars: 'Bars under the lyrics', pulse: 'Pulse with the beat', both: 'Bars and pulse' }, desc: 'Follows what Windows plays, other programs included. Pulse moves the moving colours and the glow. Off when Motion is off.', group: 'colour' },
     { key: 'glow', page: 'appearance', type: 'num', def: 0, min: 0, max: 100, step: 5, unit: '%', label: 'Glow', desc: 'A soft light around the words being sung.', group: 'colour' },
     { key: 'gapDots', page: 'appearance', type: 'bool', def: true, label: 'Gap dots', desc: 'Three dots during long instrumental gaps.', group: 'karaoke' },
     { key: 'settingsMotion', page: 'appearance', type: 'bool', def: true, label: 'Animate the previews', desc: 'Off keeps this page still, which is easier on weak computers.', group: 'karaoke' },
@@ -3144,7 +3145,7 @@ export default async function activate(kopuz) {
   /** The five Appearance tabs and the rows each one shows, in reading order. */
   const LOOK_TABS = [
     { id: 'karaoke', label: 'Karaoke', keys: ['karaoke', 'karaokeStyle', 'guessWords', 'gapDots', 'settingsMotion'] },
-    { id: 'colour', label: 'Colour', keys: ['sungColor', 'glow', 'backdrop'] },
+    { id: 'colour', label: 'Colour', keys: ['sungColor', 'glow', 'backdrop', 'visualizer'] },
     { id: 'lines', label: 'Lines', keys: ['othersBrightness', 'blurOthers', 'linesBefore', 'linesAfter', 'lineGap'] },
     { id: 'text', label: 'Text', keys: ['fontFamily', 'fontScale', 'originalWeight', 'activeScale', 'align'] },
     { id: 'translation', label: 'Translation', keys: ['pronunciationScale', 'pronunciationOpacity', 'translationScale', 'translationOpacity'] },
@@ -5838,8 +5839,10 @@ export default async function activate(kopuz) {
       type: 'button', class: 'lp-tonow', title: 'Back to the line being sung (Esc)', onclick: () => endBrowse(),
     }, ui.nowIcon, ui.nowText);
     ui.wash = h('div', { class: 'lp-wash', 'aria-hidden': 'true' }, h('i', null), h('i', null), h('i', null));
+    ui.viz = h('canvas', { class: 'lp-viz', 'aria-hidden': 'true' });
     root = h('div', { class: 'lp-root', role: 'region', 'aria-label': 'Lyrics+', tabindex: '-1' },
       ui.wash,
+      ui.viz,
       ui.pill,
       ui.srcLine,
       ui.fileIn,
@@ -6267,6 +6270,7 @@ export default async function activate(kopuz) {
     probeRefresh(); // the window may have moved to another screen since the last open
     applyLook();
     syncPill();
+    syncViz();
     if (ed.closeP) await ed.closeP;   // a close still in flight must finish before the lines are rebuilt
     await loadCurrent();
   }
@@ -6283,6 +6287,7 @@ export default async function activate(kopuz) {
     stopSrc();
     if (root) root.hidden = true;
     if (ro) ro.disconnect();
+    syncViz();
   }
 
   /** A loud, non-fatal report when Kopuz's lyrics markup is not where it should be. */
@@ -7186,6 +7191,75 @@ export default async function activate(kopuz) {
     }
   }
 
+  // ---- Sound visualizer --------------------------------------------------------
+  // The helper listens to what Windows plays only while the view is on screen, the song plays, motion is on and
+  // the setting asks for it (kopuz.audio.listen); the levels come as events, about 30 a second, and each one is
+  // drawn at once: no frame loop of our own. Bars: a canvas along the bottom. Pulse: one number on the moving
+  // colours and on the current line, which the glow and the spots use.
+
+  let vizOn = false;
+  let vizSub = null;
+  let vizColor = '';
+  let vizBeatEl = null;
+  const vizMode = () => String(kopuz.settings.get('visualizer') || 'off');
+  const vizWanted = () => vizMode() !== 'off' && open && !!root && !root.hidden && LP.clock.playing && !document.hidden
+    && motionMode() !== 'off' && !!kopuz.audio;
+
+  function syncViz() {
+    const want = vizWanted();
+    root && root.classList.toggle('lp-vizbars', want && /bars|both/.test(vizMode()));
+    if (want) vizColor = '';   // the colour is read again: the setting may have changed it
+    if (want === vizOn) return;
+    vizOn = want;
+    if (want && !vizSub) vizSub = kopuz.audio.onLevels(drawLevels);
+    kopuz.audio && kopuz.audio.listen(want).catch((e) => warnOnce('audio', e));
+    if (!want) drawLevels({ b: [], low: 0 });
+  }
+
+  function drawLevels(lv) {
+    if (!root || !ui.viz) return;
+    const mode = vizMode();
+    const bands = Array.isArray(lv && lv.b) ? lv.b : [];
+    const beat = vizOn && /pulse|both/.test(mode) ? Math.round(clamp(Number(lv && lv.low) || 0, 0, 1) * 20) / 20 : 0;
+    // The pulse: on the spots and on the line being sung only, so nothing else is styled again.
+    const cur = vs && !vs.plain && vs.items && vs.items[vs.active];
+    const el = cur && cur.kind === 'line' ? cur.el : null;
+    if (vizBeatEl && vizBeatEl !== el) vizBeatEl.style.removeProperty('--lp-beat');
+    vizBeatEl = beat ? el : null;
+    if (el && beat) el.style.setProperty('--lp-beat', String(beat));
+    if (ui.wash) { if (beat) ui.wash.style.setProperty('--lp-beat', String(beat)); else ui.wash.style.removeProperty('--lp-beat'); }
+    const cv = ui.viz;
+    if (!vizOn || !/bars|both/.test(mode)) { if (cv.width) { cv.width = 0; cv.height = 0; } return; }
+    const dpr = window.devicePixelRatio || 1;
+    const w = Math.round(cv.clientWidth * dpr);
+    const hh = Math.round(cv.clientHeight * dpr);
+    if (!w || !hh) return;
+    if (cv.width !== w || cv.height !== hh) { cv.width = w; cv.height = hh; }
+    const g = cv.getContext('2d');
+    g.clearRect(0, 0, w, hh);
+    if (!bands.length) return;
+    if (!vizColor) {
+      const cs = getComputedStyle(root);
+      vizColor = cs.getPropertyValue('--lp-sung').trim() || cs.color || '#fff';
+    }
+    // The bands mirrored from the middle out: the lows in the centre, under the words.
+    const n = bands.length * 2;
+    const gap = Math.max(2, Math.round(w / n * 0.28));
+    const bw = (w - gap * (n - 1)) / n;
+    g.fillStyle = vizColor;
+    for (let i = 0; i < n; i++) {
+      const k = i < n / 2 ? n / 2 - 1 - i : i - n / 2;
+      const v = clamp(Number(bands[k]) || 0, 0, 1);
+      const bh = Math.max(bw * 0.6, v * hh);
+      const x = i * (bw + gap);
+      g.globalAlpha = 0.25 + 0.55 * v;
+      g.beginPath();
+      if (g.roundRect) g.roundRect(x, hh - bh, bw, bh, Math.min(bw / 2, 6 * dpr)); else g.rect(x, hh - bh, bw, bh);
+      g.fill();
+    }
+    g.globalAlpha = 1;
+  }
+
   // ---- 13. Wiring -------------------------------------------------------------
 
   // The database limit seen on the last settings change: a new limit trims the database at once.
@@ -7208,6 +7282,7 @@ export default async function activate(kopuz) {
     if (wasOpen && open) themeOnRoot();
     loadCoverTint(track);
     applyLook();
+    syncViz();
     syncRailButtons();
     if (railState.pop) refreshPop(railState.pop);
     if (ui.srcPop && !ui.srcPop.hidden) fillSrcPop();
@@ -7241,6 +7316,8 @@ export default async function activate(kopuz) {
     if (stripDispose) stripLoad();
   }));
   kopuz.onDispose(LP.clock.onChange(onClock));
+  kopuz.onDispose(LP.clock.onChange(() => syncViz()));
+  kopuz.dom.on(document, 'visibilitychange', () => syncViz());
   kopuz.onDispose(LP.clock.onChange(stripText));
   kopuz.settings.onChange(afterSettings);
   still.addEventListener('change', applyLook);
@@ -7256,6 +7333,7 @@ export default async function activate(kopuz) {
   kopuz.onDispose(() => {
     if (ed.dirty) saveNow().catch(() => {});   // flush an unsaved edit; nothing can be awaited here
     open = false;
+    if (vizOn && kopuz.audio) kopuz.audio.listen(false).catch(() => {});
     frameGen += 1;
     stopRail();
     stopSrc();
@@ -7424,7 +7502,7 @@ const LP_CSS = `
 .lp-c.lp-lit::before,.lp-c>b>b::before{color:var(--lp-sung,var(--lp-lit))}
 .lp-line.lp-on:not(.lp-kar):not(.lp-pl){color:var(--lp-sung,var(--lp-lit))}
 .lp-line:not(.lp-kar) .lp-u{transition:color .5s ease}
-.lp-glow .lp-c.lp-lit::before,.lp-glow .lp-c>b>b::before,.lp-glow .lp-line.lp-on:not(.lp-kar):not(.lp-pl),.lp-glow .lp-line.lp-kar .lp-u.lp-sung{text-shadow:0 0 calc(.5em * var(--lp-gk,0)) color-mix(in srgb,var(--lp-sung,var(--lp-lit)) calc(var(--lp-gk,0) * 90%),transparent)}
+.lp-glow .lp-c.lp-lit::before,.lp-glow .lp-c>b>b::before,.lp-glow .lp-line.lp-on:not(.lp-kar):not(.lp-pl),.lp-glow .lp-line.lp-kar .lp-u.lp-sung{text-shadow:0 0 calc(.5em * (var(--lp-gk,0) + .7 * var(--lp-beat,0))) color-mix(in srgb,var(--lp-sung,var(--lp-lit)) calc(min(1, var(--lp-gk,0) + .5 * var(--lp-beat,0)) * 90%),transparent)}
 .lp-line.lp-kar .lp-c{display:block}
 .lp-u.lp-fly>.lp-c,.lp-line.lp-out .lp-sung{will-change:transform}
 .lp-u.lp-mv>.lp-c>u{will-change:opacity}
@@ -7448,6 +7526,9 @@ const LP_CSS = `
 .lp-wash i:nth-child(3){--lp-wc:var(--lp-w3);left:10%;bottom:-35%;animation-duration:56s;animation-delay:-27s}
 @keyframes lp-drift{0%{transform:translate(0,0) scale(1)}50%{transform:translate(14%,9%) scale(1.18)}100%{transform:translate(-9%,13%) scale(.94)}}
 .lp-root.lp-mo .lp-wash i{animation:none}
+.lp-wash{scale:calc(1 + .16 * var(--lp-beat,0));transition:scale .12s ease-out}
+.lp-viz{position:absolute;left:0;right:0;bottom:0;z-index:0;width:100%;height:16%;max-height:120px;pointer-events:none;display:none;-webkit-mask-image:linear-gradient(90deg,transparent,#000 18%,#000 82%,transparent);mask-image:linear-gradient(90deg,transparent,#000 18%,#000 82%,transparent)}
+.lp-root.lp-vizbars .lp-viz{display:block}
 .lp-root.lp-nogap .lp-line.lp-void{display:block}
 .lp-gap i{display:block;width:.42em;height:.42em;border-radius:50%;background:color-mix(in srgb,var(--lp-lit) calc(38% + 62% * var(--lp-f,1)),transparent)}
 .lp-gap.lp-on{transform:scale(calc(1 + .22 * clamp(0, calc(var(--lp-gp,0) * 14 - 13), 1)));transform-origin:var(--lp-align,left) center}

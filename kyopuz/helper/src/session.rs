@@ -170,6 +170,9 @@ struct Inner {
     contexts: HashSet<i64>,
     /// plugin id -> (error count since its last load, first error text).
     errors: HashMap<String, (usize, String)>,
+    /// Plugins listening to the sound (`audio.listen`), and the listening thread while there are any.
+    listeners: HashSet<String>,
+    audio: Option<crate::audio::Listener>,
 }
 
 /// `(len, modified)` of a file, the stamp the watch fingerprint compares.
@@ -209,7 +212,9 @@ pub struct PluginStatus {
 
 fn event_permission(name: &str) -> Option<&'static str> {
     Some(match name {
-        "playerState" | "position" | "queueChanged" | "buffered" | "resync" => "player.read",
+        "playerState" | "position" | "queueChanged" | "buffered" | "resync" | "audioLevels" => {
+            "player.read"
+        }
         "libraryInvalidated" => "library.read",
         // Only the phone bridge of the earlier program sends it: a paired device's unlike reached Kopuz.
         "deviceUnfavorited" => "library.write",
@@ -269,6 +274,8 @@ impl Session {
                 main_frame,
                 contexts: HashSet::new(),
                 errors: HashMap::new(),
+                listeners: HashSet::new(),
+                audio: None,
             })),
             fp: Arc::default(),
             busy: Arc::default(),
@@ -386,6 +393,30 @@ impl Session {
         w.clear();
         for l in g.loaded.values() {
             w.extend(l.events.iter().cloned());
+        }
+    }
+
+    /// Start or stop one plugin's listening; the thread runs while any plugin listens.
+    fn audio_listen(&self, id: &str, on: bool) {
+        let mut g = self.inner.lock().unwrap();
+        if on {
+            g.listeners.insert(id.to_string());
+        } else {
+            g.listeners.remove(id);
+        }
+        if g.listeners.is_empty() {
+            g.audio = None;
+        } else if g.audio.is_none() {
+            let send = self.clone();
+            let fail = self.clone();
+            let who = id.to_string();
+            g.audio = Some(crate::audio::listen(
+                move |lv| {
+                    let levels = json!({ "b": lv.bands.to_vec(), "low": lv.low });
+                    send.forward(json!({ "audioLevels": levels }));
+                },
+                move |e| fail.log(&who, "warn", &format!("sound visualizer: {e}")),
+            ));
         }
     }
 
@@ -645,6 +676,13 @@ impl Session {
                     json!({ "url": format!("data:{kind};base64,{b64}") })
                 }))
             }
+            // The sound visualizer: listen to what Windows plays while `on`. The levels arrive as the
+            // `audioLevels` event, to the plugins that subscribed to it.
+            "audio.listen" => {
+                need("player.read")?;
+                self.audio_listen(id, params["on"].as_bool().unwrap_or(false));
+                Ok(Value::Null)
+            }
             // The plugin's own file locations, for "copy path" buttons. No permission:
             // this reads paths only and creates nothing.
             "plugin.paths" => {
@@ -848,6 +886,9 @@ impl Session {
                 let mut g = self.inner.lock().unwrap();
                 g.loaded.remove(&dir);
                 self.sync_wanted_events(&g);
+            }
+            if let Some(id) = &id {
+                self.audio_listen(id, false);
             }
             if let Some(id) = &id {
                 // Release the database (and its -wal/-shm) before anything may remove it.

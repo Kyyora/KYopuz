@@ -8,10 +8,10 @@ releases show these lines as they stand here. What is new in Kopuz itself is add
 ### New
 - **The Songs page**: shuffle mixes the list itself and plays it in the order you see, and every sort goes both ways
 - **Lyrics+ has Looks**: seven ready styles, colours from the cover in the words and behind them, a glow, three new letter effects (Pop, Jelly, Neon), words light up even in songs only timed by line, and the dots in a pause count down in more songs
+- **A sound visualizer in Lyrics+**: bars under the lyrics, or colours and a glow that pulse with the beat
 
 ### Better
-- **A new look is there in about a second**, and the music plays on
-- **Settings open about twice as fast**
+- **A new look is there in about a second**, and the music plays on; **Settings open about twice as fast**
 - **Long lists stay where you are** while Kopuz checks your songs at the start, instead of jumping back to the top
 
 ### Fixed

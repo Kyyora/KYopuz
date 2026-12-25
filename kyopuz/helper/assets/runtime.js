@@ -421,6 +421,12 @@
         lyrics: (key) => api('GetLyrics', { key }),
         onInvalidated: (fn) => on('libraryInvalidated', fn),
       },
+      // What Windows plays, for a sound visualizer: listen(true) starts it (needs player.read), listen(false)
+      // stops it; onLevels gets { b: 24 bands 0 to 1, low: the lows } about 30 times a second meanwhile.
+      audio: {
+        listen: (on) => call(rec, 'audio.listen', { on: !!on }),
+        onLevels: (fn) => on('audioLevels', fn),
+      },
       config: {
         get: () => api('GetConfig'),
         onChange: (fn) => on('configChanged', fn),

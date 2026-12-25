@@ -36,6 +36,7 @@ windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_
 unicode-normalization = "0.1"
 roxmltree = "0.20"
 regex = "1"
+wasapi = "0.28"
 
 [build-dependencies]
 embed-resource = "3"
