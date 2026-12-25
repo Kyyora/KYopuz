@@ -664,10 +664,14 @@ pub async fn close_all() {
 mod tests {
     use super::*;
 
+    /// What tests of an earlier run left is cleared first: a database is still open when its own test ends.
     fn temp_path() -> PathBuf {
-        std::env::temp_dir()
-            .join(format!("kyopuz-db-test-{}", crate::util::random_token()))
-            .join("db.sqlite")
+        static FRESH: std::sync::Once = std::sync::Once::new();
+        let all = std::env::temp_dir().join("kyopuz-db-test");
+        FRESH.call_once(|| {
+            let _ = std::fs::remove_dir_all(&all);
+        });
+        all.join(crate::util::random_token()).join("db.sqlite")
     }
 
     fn temp_db() -> Store {

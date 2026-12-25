@@ -61,7 +61,7 @@ internal static class KyUpdates
 
     private static string? Given(string name) => (AppContext.GetData(name) ?? Environment.GetEnvironmentVariable(name)) as string is { Length: > 0 } value ? value : null;
 
-    private static bool Here => Program is not null && File.Exists(Program);
+    internal static bool Here => Program is not null && File.Exists(Program);
 
     // ---- In the background ----
 
@@ -262,7 +262,7 @@ internal static class KyUpdates
     }
 
     /// <summary>Runs the helper and gives back all it said, each line also on its own as it comes.</summary>
-    private static async Task<string> RunAsync(Action<JsonElement>? each, params string[] words)
+    internal static async Task<string> RunAsync(Action<JsonElement>? each, params string[] words)
     {
         using var program = Start(words);
         var said = new StringBuilder();
@@ -444,11 +444,11 @@ internal static class KyUpdates
 
     private static string Parts(params string[] parts) => string.Join(" · ", parts.Where(part => part.Length > 0));
 
-    private static void Header(StackPanel body, string text) =>
+    internal static void Header(StackPanel body, string text) =>
         body.Children.Add(new TextBlock { Text = text, Style = Application.Current.Resources["BodyStrongTextBlockStyle"] as Style, Margin = new Thickness(0, 28, 0, 8), Tag = "section-header" });
 
     /// <summary>A card as the app's settings draw them, so that the Kopuz look dresses it the same.</summary>
-    private static Border Card(StackPanel body, string glyph, FrameworkElement? control)
+    internal static Border Card(StackPanel body, string glyph, FrameworkElement? control)
     {
         var grid = new Grid { ColumnSpacing = 16, MinHeight = 44 };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -481,7 +481,7 @@ internal static class KyUpdates
         return card;
     }
 
-    private static void Say(Border card, string title, string note)
+    internal static void Say(Border card, string title, string note)
     {
         card.Tag = $"{title} {note}";
         if ((card.Child as Grid)?.Children.OfType<StackPanel>().FirstOrDefault(panel => panel.Children.FirstOrDefault() is TextBlock) is not { } words) return;

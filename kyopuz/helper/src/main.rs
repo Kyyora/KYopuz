@@ -10,6 +10,7 @@ mod db;
 mod dialog;
 mod github;
 mod grpc;
+mod hearts;
 mod jellyfin;
 mod kopuzdb;
 mod lyricfiles;
@@ -91,6 +92,17 @@ enum Cmd {
         #[arg(long, value_name = "PIPE")]
         socket: String,
     },
+    /// Make the favorites of this PC's library and of Jellyfin one list. The app starts this itself.
+    #[command(hide = true)]
+    Hearts {
+        #[arg(long)]
+        pid: u32,
+        #[arg(long, value_name = "PIPE")]
+        socket: String,
+        /// Only say what would be done.
+        #[arg(long)]
+        look: bool,
+    },
     /// Copies of the music library and the lyrics settings.
     Backup {
         #[command(subcommand)]
@@ -157,6 +169,7 @@ async fn run(cmd: Cmd) -> Result<i32> {
         Cmd::Restart { pid, back_library } => versions::restart_cli(pid, back_library)?,
         Cmd::RestartWorker { pid, back_library } => versions::restart_worker(pid, back_library)?,
         Cmd::Lyrics { pid, data, socket } => return lyrics::lyrics(lyrics::LyricsOpts { pid, data, socket }).await,
+        Cmd::Hearts { pid, socket, look } => return hearts::hearts(hearts::Opts { pid, socket, look }).await,
         Cmd::Backup { cmd } => backup::cli(match cmd {
             BackupCmd::Now { reason } => backup::Cli::Now { reason },
             BackupCmd::List { json } => backup::Cli::List { json },

@@ -204,7 +204,7 @@ async fn find_page(port_files: &[PathBuf], title: &str) -> Result<String> {
 
 /// Who may own the pipe: the app and what it started, the service beside it or the one it was pointed at
 /// (`KOPUZD`), or any other service of the same library, which the app found running already.
-fn allowed_pids(pid: u32, app: &Path) -> Vec<u32> {
+pub fn allowed_pids(pid: u32, app: &Path) -> Vec<u32> {
     let known: Vec<String> = [Some(app.with_file_name("kopuzd.exe")), std::env::var_os("KOPUZD").map(PathBuf::from)]
         .iter()
         .flatten()

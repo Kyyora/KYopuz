@@ -1,4 +1,4 @@
-//! A Jellyfin login, read only to find the lyric files that lie beside a server's songs.
+//! A Jellyfin login, for the lyric files that lie beside a server's songs and for the favorites both sides share.
 //!
 //! It is the one the phone bridge of the program before this one saved in Windows' credential store. Without
 //! it nothing is asked. The server must be the very one Kopuz plays from.
@@ -26,6 +26,20 @@ pub fn active_login(sources: &Value) -> Option<Login> {
     }
     let server = active["detail"].as_str()?;
     serde_json::from_str::<Login>(&saved(SAVED_AS)?).ok().filter(|l| same_server(server, &l.url))
+}
+
+/// The saved login, if it is for any of Kopuz's Jellyfin servers, chosen now or not.
+pub fn login_for(sources: &Value) -> Option<Login> {
+    let login = serde_json::from_str::<Login>(&saved(SAVED_AS)?).ok()?;
+    let ours = |s: &Value| s["service"]["id"] == "jellyfin" && s["detail"].as_str().is_some_and(|url| same_server(url, &login.url));
+    sources["sources"].as_array()?.iter().any(ours).then_some(login)
+}
+
+/// Whether Kopuz plays from the server this login is for.
+pub fn active_is(sources: &Value, login: &Login) -> bool {
+    sources["sources"].as_array().is_some_and(|all| {
+        all.iter().any(|s| s["active"] == true && s["service"]["id"] == "jellyfin" && s["detail"].as_str().is_some_and(|url| same_server(url, &login.url)))
+    })
 }
 
 fn same_server(a: &str, b: &str) -> bool {
