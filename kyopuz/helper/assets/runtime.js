@@ -415,6 +415,8 @@
         // files: [{ name, ext, text }] — name is the bare file name, ext has no
         // dot, text is decoded (UTF-8, UTF-16 by BOM, else lossy). Local keys only.
         lyricFiles: (key) => call(rec, 'library.lyricFiles', { key }),
+        // The small cover of a song as { url } (a data: URL), or null. Needs library.read.
+        artwork: (key) => call(rec, 'library.artwork', { key }),
         setFavorite: (key, favorite = true) => api('SetFavorite', { key, favorite }),
         lyrics: (key) => api('GetLyrics', { key }),
         onInvalidated: (fn) => on('libraryInvalidated', fn),

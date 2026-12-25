@@ -2093,8 +2093,93 @@ export default async function activate(kopuz) {
     ['violet', 'Violet', '#b99cff'],
     ['sky', 'Sky', '#79c7ff'],
     ['mint', 'Mint', '#6ef0c2'],
+    ['cover', 'From the cover', 'cover'],
   ];
-  const sungColor = (id) => (SUNG_COLORS.find((c) => c[0] === id) || SUNG_COLORS[0])[2];
+  /** The colour of a SUNG_COLORS id: a CSS colour, the cover's colour for 'cover' (empty until it is known), or null. */
+  const sungColor = (id) => {
+    const c = (SUNG_COLORS.find((x) => x[0] === id) || SUNG_COLORS[0])[2];
+    return c === 'cover' ? coverTint || null : c;
+  };
+
+  // ---- The cover's colour (Colour of sung words: From the cover) ----------------
+  // Read only while that colour is chosen: the song's small cover from the helper, drawn at 24 by 24 pixels,
+  // once per song (kept for the last few). Its strongest colour is made light enough to read on a dark page,
+  // or dark enough on a light one.
+  let coverTint = '';
+  let coverFor = '';
+  const coverTints = new Map();
+  const coverWanted = () => kopuz.settings.get('sungColor') === 'cover';
+
+  function tintOf(url, darkPage) {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const c = document.createElement('canvas');
+          c.width = 24;
+          c.height = 24;
+          const g = c.getContext('2d', { willReadFrequently: true });
+          g.drawImage(img, 0, 0, 24, 24);
+          const px = g.getImageData(0, 0, 24, 24).data;
+          // Twelve hue bins, each pixel weighted by how colourful it is; grey pixels count for little.
+          const bins = Array.from({ length: 12 }, () => ({ w: 0, r: 0, g: 0, b: 0 }));
+          for (let i = 0; i < px.length; i += 4) {
+            const r = px[i] / 255, gg = px[i + 1] / 255, b = px[i + 2] / 255;
+            const mx = Math.max(r, gg, b), mn = Math.min(r, gg, b), d = mx - mn;
+            if (d < 0.08) continue;
+            const hue = mx === r ? ((gg - b) / d + 6) % 6 : mx === gg ? (b - r) / d + 2 : (r - gg) / d + 4;
+            const w = d * (1 - Math.abs(mx + mn - 1));
+            const bin = bins[Math.floor(hue * 2) % 12];
+            bin.w += w; bin.r += px[i] * w; bin.g += px[i + 1] * w; bin.b += px[i + 2] * w;
+          }
+          const best = bins.reduce((a, x) => (x.w > a.w ? x : a));
+          if (best.w < 0.5) { resolve(''); return; }   // a grey cover: the lyrics' own colour
+          const [hh, ss] = hslOf(best.r / best.w, best.g / best.w, best.b / best.w);
+          resolve(`hsl(${Math.round(hh)} ${Math.round(Math.max(ss, 0.5) * 100)}% ${darkPage ? 74 : 36}%)`);
+        } catch (_) { resolve(''); }
+      };
+      img.onerror = () => resolve('');
+      img.src = url;
+    });
+  }
+
+  function hslOf(r, g, b) {
+    r /= 255; g /= 255; b /= 255;
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
+    if (!d) return [0, 0, l];
+    const s = d / (1 - Math.abs(2 * l - 1));
+    const h = mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    return [h * 60, s, l];
+  }
+
+  /** Light words on the page (a dark theme)? Read from the lyrics' own colour. */
+  function darkPage() {
+    const m = /rgba?\(([\d.]+)[, ]+([\d.]+)[, ]+([\d.]+)/.exec(getComputedStyle(root || document.body).color || '');
+    if (!m) return true;
+    return 0.2126 * m[1] + 0.7152 * m[2] + 0.0722 * m[3] > 128;
+  }
+
+  async function loadCoverTint(tr) {
+    const key = tr && tr.key ? String(tr.key) : '';
+    if (!coverWanted() || key === coverFor) return;
+    coverFor = key;
+    let tint = coverTints.get(key);
+    if (tint === undefined && key && kopuz.library && typeof kopuz.library.artwork === 'function') {
+      try {
+        const art = await kopuz.library.artwork(key);
+        tint = art && art.url ? await tintOf(art.url, darkPage()) : '';
+      } catch (e) { warnOnce('artwork', e); tint = ''; }
+      coverTints.set(key, tint);
+      if (coverTints.size > 20) coverTints.delete(coverTints.keys().next().value);
+    }
+    if (coverFor !== key) return;   // another song came on meanwhile
+    tint = tint || '';
+    if (tint !== coverTint) {
+      coverTint = tint;
+      applyLook();
+      if (setOpen()) paintLook();
+    }
+  }
 
   /** The letter effects (karMotion draws them): id, name, what it does. */
   const KAR_STYLES = [
@@ -3061,6 +3146,7 @@ export default async function activate(kopuz) {
   const LOOKS = [
     { id: 'classic', name: 'Classic', desc: 'Soft rise, white letters', v: {} },
     { id: 'spotlight', name: 'Spotlight', desc: 'Big centred line, the rest fades away', v: { align: 'center', activeScale: 115, othersBrightness: 18, blurOthers: 55, originalWeight: 700, lineGap: 110, glow: 35 } },
+    { id: 'cover', name: 'Cover colours', desc: 'Sung words take the colour of the album cover', v: { align: 'center', activeScale: 108, othersBrightness: 22, blurOthers: 40, originalWeight: 700, sungColor: 'cover', glow: 30 } },
     { id: 'calm', name: 'Calm', desc: 'Word by word, nothing moves, easy to read', v: { karaoke: 'word', karaokeStyle: 'clean', othersBrightness: 45, blurOthers: 0, originalWeight: 500, lineGap: 120 } },
     { id: 'neon', name: 'Neon night', desc: 'Pink neon letters that stay lit', v: { karaokeStyle: 'neon', align: 'center', activeScale: 110, othersBrightness: 20, blurOthers: 40, originalWeight: 700, sungColor: 'rose', glow: 40 } },
     { id: 'party', name: 'Party', desc: 'Golden letters that hop', v: { karaokeStyle: 'bounce', align: 'center', activeScale: 112, othersBrightness: 30, blurOthers: 20, originalWeight: 800, sungColor: 'gold', glow: 25 } },
@@ -3312,7 +3398,7 @@ export default async function activate(kopuz) {
         rows.push(rowEl(spec, h('div', { class: 'lp-set-sws', role: 'radiogroup', 'aria-label': spec.label },
           ...SUNG_COLORS.map(([id, name, c]) => h('button', {
             type: 'button', role: 'radio', class: `lp-set-sw${id === curC ? ' lp-on' : ''}`, title: name, 'aria-label': name,
-            'aria-checked': id === curC ? 'true' : 'false', style: `--lp-swc:${c || 'var(--lp-t)'}`,
+            'aria-checked': id === curC ? 'true' : 'false', style: `--lp-swc:${c === 'cover' ? 'conic-gradient(#ff7eb6,#ffd36b,#6ef0c2,#79c7ff,#b99cff,#ff7eb6)' : c || 'var(--lp-t)'}`,
             onclick: () => setting('sungColor', id),
           })))));
       } else rows.push(rowEl(spec));
@@ -7104,6 +7190,7 @@ export default async function activate(kopuz) {
     const wasOpen = open;
     applyMode();                  // panelMode may have changed: show, hide or re-place the view
     if (wasOpen && open) themeOnRoot();
+    loadCoverTint(track);
     applyLook();
     syncRailButtons();
     if (railState.pop) refreshPop(railState.pop);
@@ -7116,6 +7203,7 @@ export default async function activate(kopuz) {
   kopuz.onDispose(LP.onTrack((tr) => {
     if (editingNow()) closeEditor(true);   // a track change leaves the editor and saves first
     track = tr;
+    loadCoverTint(tr);
     if (open) loadCurrent();
     if (stripDispose) stripLoad();
     preloadNextTrack();

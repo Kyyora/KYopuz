@@ -622,6 +622,29 @@ impl Session {
                 };
                 crate::lyricfiles::files_for(key, roots, jellyfin).await
             }
+            // The small cover of a song, as a data: URL a plugin can draw (Kopuz's GetArtwork is a stream, which
+            // api.call cannot answer). Null when the song has none.
+            "library.artwork" => {
+                need("library.read")?;
+                let key = params["key"]
+                    .as_str()
+                    .filter(|key| !key.is_empty())
+                    .ok_or_else(|| anyhow!("library.artwork(key): key must be a string"))?;
+                let art = self
+                    .backend
+                    .artwork(&json!({ "track": key, "hq": false }), 4 << 20)
+                    .await?;
+                Ok(art.map_or(Value::Null, |(kind, data)| {
+                    use base64::Engine as _;
+                    let kind = if kind.starts_with("image/") {
+                        kind
+                    } else {
+                        "image/jpeg".to_string()
+                    };
+                    let b64 = base64::engine::general_purpose::STANDARD.encode(data);
+                    json!({ "url": format!("data:{kind};base64,{b64}") })
+                }))
+            }
             // The plugin's own file locations, for "copy path" buttons. No permission:
             // this reads paths only and creates nothing.
             "plugin.paths" => {

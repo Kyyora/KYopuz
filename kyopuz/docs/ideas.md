@@ -6,9 +6,10 @@ copies its code, and nothing may use its servers: they only allow their own app.
 
 ## Lyrics+: done
 
-- **Looks**: six ready styles (Classic, Spotlight, Calm, Neon night, Party, One line), each a small playing card
+- **Looks**: seven ready styles (Classic, Spotlight, Cover colours, Calm, Neon night, Party, One line), each a small playing card
   in Settings › Appearance. Change any setting afterwards and the look turns "Custom".
-- **Colour and glow of the sung words** (Appearance › Colour).
+- **Colour and glow of the sung words** (Appearance › Colour), or the main colour of the song's cover. For that the
+  helper hands Lyrics+ the cover (`kopuz.library.artwork`), which the next ideas can use too.
 - **Three new letter effects**: Pop, Jelly, Neon.
 - **Words light up in songs only timed by line**: the words get a guessed pace by their syllables. It can be turned
   off in Appearance › Karaoke. The source line at the bottom says "words guessed".
@@ -29,9 +30,8 @@ copies its code, and nothing may use its servers: they only allow their own app.
 
 | Idea | From | Notes |
 |---|---|---|
-| **Share a line as a picture**: the line, the cover and the song name, copied or saved as an image | ivLyrics | A canvas in Lyrics+; needs the cover (see below) |
-| **Colours from the cover**: the sung words and the glow take the cover's main colour | ivLyrics | Lyrics+ can't read the cover yet: the helper needs a `library.artwork` call (Kopuz's GetArtwork is a stream, which plugin calls can't use) |
-| **Moving background** of slow colours from the cover behind the lyrics | ivLyrics | Same cover call; a canvas, drawn about 30 times a second at most |
+| **Share a line as a picture**: the line, the cover and the song name, copied or saved as an image | ivLyrics | A canvas in Lyrics+ with `kopuz.library.artwork`; saving the picture needs a small helper call (no clipboard for pictures in the page) |
+| **Moving background** of slow colours from the cover behind the lyrics | ivLyrics | `kopuz.library.artwork` is there now; a canvas, drawn about 30 times a second at most |
 | Furigana: small readings above Japanese kanji | ivLyrics | The AI providers can write them; drawn as ruby text |
 | A first-start guide: language, look, translation | ivLyrics | Three steps over the settings window |
 | Song notes: what the song is about, from the AI provider | ivLyrics | One more AI request, shown in a side panel |

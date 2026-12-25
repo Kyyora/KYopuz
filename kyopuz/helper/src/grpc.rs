@@ -184,6 +184,50 @@ impl Client {
         to_json(&resp.into_inner())
     }
 
+    /// One picture from GetArtwork (a stream of chunks): its type and bytes. None when Kopuz has none, and
+    /// an error past `max` bytes, so a huge picture is never held for a plugin.
+    pub async fn artwork(&self, req: &Value, max: usize) -> Result<Option<(String, Vec<u8>)>> {
+        let m = method("GetArtwork")?;
+        let msg = from_json(m.input(), req)?;
+        let mut grpc = tonic::client::Grpc::new(self.ch.clone());
+        grpc.ready()
+            .await
+            .map_err(|e| anyhow!("Kopuz API not ready: {e}"))?;
+        let path = http::uri::PathAndQuery::from_str(&format!("/{SERVICE}/GetArtwork"))?;
+        let mut stream = match grpc
+            .server_streaming(tonic::Request::new(msg), path, DynCodec(m.output()))
+            .await
+        {
+            Ok(r) => r.into_inner(),
+            Err(s) if s.code() == tonic::Code::NotFound => return Ok(None),
+            Err(s) => bail!("GetArtwork: {} ({:?})", s.message(), s.code()),
+        };
+        let mut kind = String::new();
+        let mut data = Vec::new();
+        while let Some(chunk) = stream.next().await {
+            let chunk = match chunk {
+                Ok(c) => c,
+                Err(s) if s.code() == tonic::Code::NotFound => return Ok(None),
+                Err(s) => bail!("GetArtwork: {} ({:?})", s.message(), s.code()),
+            };
+            if kind.is_empty()
+                && let Some(v) = chunk.get_field_by_name("content_type")
+                && let Some(t) = v.as_str()
+            {
+                kind = t.to_string();
+            }
+            if let Some(v) = chunk.get_field_by_name("data")
+                && let Some(b) = v.as_bytes()
+            {
+                data.extend_from_slice(b);
+            }
+            if data.len() > max {
+                bail!("GetArtwork: the picture is larger than {max} bytes");
+            }
+        }
+        Ok((!data.is_empty()).then_some((kind, data)))
+    }
+
     async fn open_subscribe(&self) -> Result<tonic::Streaming<DynamicMessage>> {
         let m = method("Subscribe")?;
         let req = from_json(m.input(), &Value::Null)?;
