@@ -2077,8 +2077,7 @@ export default async function activate(kopuz) {
     { id: 'ai', group: 'Source', title: 'AI Providers', intro: 'Translation and pronunciation services, in fallback order. A provider that fails falls through to the next.' },
     { id: 'saved', group: 'Source', title: 'Saved Data', intro: 'The local database of lyrics, translations, picks and edits.' },
     { id: 'appearance', group: 'View', title: 'Appearance', intro: 'How the lyrics look. The preview shows every change as you make it.' },
-    { id: 'performance', group: 'View', title: 'Performance', intro: 'Motion and what is preloaded.' },
-    { id: 'behavior', group: 'View', title: 'Behavior', intro: 'What happens when you click a line.' },
+    { id: 'performance', group: 'View', title: 'Playback and speed', intro: 'How much moves, what is loaded early and what a click on a line does.' },
     { id: 'debug', group: 'Ops', title: 'Debug', intro: 'The last lookup, recent warnings, log path, import/export and reset.' },
     { id: 'about', group: 'Ops', title: 'About', intro: 'Versions and licence.' },
   ];
@@ -2257,7 +2256,7 @@ export default async function activate(kopuz) {
     { key: 'motion', page: 'performance', type: 'select', def: 'auto', label: 'Motion', options: ['auto', 'full', 'light', 'off'], optLabels: { auto: 'Auto', full: 'Full', light: 'Light', off: 'Off' }, desc: 'How much moves. Auto follows Windows.' },
     { key: 'frameRate', page: 'performance', type: 'select', def: '60', label: 'Animation frame rate', options: ['30', '60', '120', 'display'], optLabels: { display: 'Screen' }, desc: 'Top frame rate for karaoke and scrolling.' },
     { key: 'preloadNext', page: 'performance', type: 'select', def: 'off', label: 'Preload the next song', options: ['off', 'lyrics', 'both'], optLabels: { off: 'Off', lyrics: 'Lyrics', both: 'Lyrics and translation' }, desc: 'Look up the next song once, before it plays.' },
-    { key: 'seekLead', page: 'behavior', type: 'num', def: 0, min: 0, max: 1000, step: 50, unit: 'ms', label: 'Lead when a line is clicked', desc: 'Start a little early so the line is already singing.' },
+    { key: 'seekLead', page: 'performance', group: 'Clicking a line', type: 'num', def: 0, min: 0, max: 1000, step: 50, unit: 'ms', label: 'Lead when a line is clicked', desc: 'Start a little early so the line is already singing.' },
     // Not shown, but exported and reset (the legacy settings kept as a fallback for one release).
     { key: 'sources', page: 'providers', hidden: true, def: DEFAULT_SOURCES },
     { key: 'providers', page: 'providers', hidden: true, custom: true, def: JSON.stringify(DEFAULT_PROVIDERS) },
@@ -2281,7 +2280,7 @@ export default async function activate(kopuz) {
   /** The solid Font Awesome icon of each settings page. */
   const SET_ICONS = {
     general: 'fa-gear', providers: 'fa-magnifying-glass-chart', ai: 'fa-language', saved: 'fa-database',
-    appearance: 'fa-palette', performance: 'fa-gauge-high', behavior: 'fa-hand-pointer', debug: 'fa-bug', about: 'fa-circle-info',
+    appearance: 'fa-palette', performance: 'fa-gauge-high', debug: 'fa-bug', about: 'fa-circle-info',
   };
 
   const setState = { open: false, built: false, page: 'general', tab: 'order', look: 'karaoke', query: '', changedOnly: false, drag: null, batch: false };
