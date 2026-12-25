@@ -1,9 +1,9 @@
-//! What Windows is playing, as a few numbers a plugin can draw: the sound visualizer of Lyrics+.
+//! What Kopuz is playing, as a few numbers a plugin can draw: the sound visualizer of Lyrics+.
 //!
-//! A loopback capture of the default output, read on a thread of its own only while a plugin listens
+//! A loopback capture of Kopuz's service alone, read on a thread of its own only while a plugin listens
 //! (`audio.listen`). About thirty times a second it hands over 24 bands from low to high, each 0 to 1, and
-//! the loudness of the lows. The whole mix is heard, other programs included: listening to Kopuz alone
-//! needs Windows 11 (process loopback). When nothing plays, Windows sends nothing and the bands fall to 0.
+//! the loudness of the lows. Listening to one program works from Windows 10 2004 on; where Windows refuses it,
+//! the whole output is heard instead, other programs included. When nothing plays, the bands fall to 0.
 //!
 //! With `detail` on (the frequency view of Lyrics+) each look also carries 120 bands of a twelfth of an octave
 //! from 20 Hz to 20 kHz, in dB below full scale, from a longer window. Their energy is summed per band, so
@@ -63,7 +63,10 @@ impl Drop for Listener {
 
 /// Start listening. `send` is called from the thread about thirty times a second, and once more with silence
 /// when it stops. An error to open the output ends the thread quietly after one call of `fail`.
+///
+/// `pid` is the program to hear, with whatever it started; 0 hears everything.
 pub fn listen(
+    pid: u32,
     send: impl Fn(&Levels) + Send + 'static,
     fail: impl FnOnce(String) + Send + 'static,
 ) -> Listener {
@@ -73,7 +76,7 @@ pub fn listen(
     let _ = thread::Builder::new()
         .name("KYopuz audio".into())
         .spawn(move || {
-            if let Err(e) = run(&flag, &fine, &send) {
+            if let Err(e) = run(pid, &flag, &fine, &send) {
                 fail(format!("{e:#}"));
             }
             send(&Levels {
@@ -85,17 +88,19 @@ pub fn listen(
     Listener { stop, detail }
 }
 
-fn run(stop: &AtomicBool, detail: &AtomicBool, send: &dyn Fn(&Levels)) -> Result<()> {
+const RATE: usize = 48_000;
+
+/// A started capture of one program, or of the whole output when `pid` is 0.
+fn open(pid: u32) -> Result<(wasapi::AudioClient, wasapi::AudioCaptureClient)> {
     use wasapi::{AudioClient, Direction, SampleType, StreamMode, WaveFormat};
-    let hr = wasapi::initialize_mta();
-    if hr.is_err() {
-        return Err(anyhow!("COM: {hr:?}"));
+    let mut client = if pid == 0 {
+        // Windows moves this one along when the default output changes.
+        AudioClient::new_default_device_client(Direction::Render)
+    } else {
+        AudioClient::new_application_loopback_client(pid, true)
     }
-    // A client on the default output that Windows moves along when the default output changes.
-    let mut client = AudioClient::new_default_device_client(Direction::Render)
-        .map_err(|e| anyhow!("default output: {e}"))?;
-    let rate = 48_000usize;
-    let format = WaveFormat::new(32, 32, SampleType::Float, rate, 2, None);
+    .map_err(|e| anyhow!("output: {e}"))?;
+    let format = WaveFormat::new(32, 32, SampleType::Float, RATE, 2, None);
     // Polling: Windows signals no events for a loopback stream on some versions.
     let mode = StreamMode::PollingShared {
         autoconvert: true,
@@ -108,6 +113,24 @@ fn run(stop: &AtomicBool, detail: &AtomicBool, send: &dyn Fn(&Levels)) -> Result
         .get_audiocaptureclient()
         .map_err(|e| anyhow!("capture: {e}"))?;
     client.start_stream().map_err(|e| anyhow!("start: {e}"))?;
+    Ok((client, capture))
+}
+
+fn run(
+    pid: u32,
+    stop: &AtomicBool,
+    detail: &AtomicBool,
+    send: &dyn Fn(&Levels),
+) -> Result<()> {
+    let hr = wasapi::initialize_mta();
+    if hr.is_err() {
+        return Err(anyhow!("COM: {hr:?}"));
+    }
+    let (client, capture) = match open(pid) {
+        Err(_) if pid != 0 => open(0)?,
+        opened => opened?,
+    };
+    let rate = RATE;
 
     let mut raw: VecDeque<u8> = VecDeque::with_capacity(rate * 8);
     let mut mono: VecDeque<f32> = VecDeque::with_capacity(FINE_N * 2);
@@ -419,8 +442,9 @@ mod tests {
         let got = Arc::new(std::sync::Mutex::new(Vec::new()));
         let sink = Arc::clone(&got);
         let l = listen(
+            0,
             move |lv| sink.lock().unwrap().push(lv.clone()),
-            |e| panic!("{e}"),
+            |e: String| panic!("{e}"),
         );
         thread::sleep(Duration::from_secs(2));
         drop(l);
@@ -439,5 +463,69 @@ mod tests {
             );
         }
         assert!(got.len() > 40);
+    }
+
+    /// Plays a tone, far too quiet to hear, from this program and listens to this program, then to another one.
+    /// Needs a sound card: `cargo test --release one_program -- --ignored`.
+    #[test]
+    #[ignore = "needs a sound card"]
+    fn one_program_is_heard_alone() {
+        use wasapi::{AudioClient, Direction, SampleType, StreamMode, WaveFormat};
+        let _ = wasapi::initialize_mta().ok();
+        let stop = Arc::new(AtomicBool::new(false));
+        let ended = Arc::clone(&stop);
+        let player = thread::spawn(move || {
+            let _ = wasapi::initialize_mta().ok();
+            let mut out = AudioClient::new_default_device_client(Direction::Render).unwrap();
+            let format = WaveFormat::new(32, 32, SampleType::Float, RATE, 2, None);
+            let mode = StreamMode::PollingShared { autoconvert: true, buffer_duration_hns: 2_000_000 };
+            out.initialize_client(&format, Direction::Render, mode, None).unwrap();
+            let render = out.get_audiorenderclient().unwrap();
+            out.start_stream().unwrap();
+            let mut n = 0usize;
+            while !ended.load(Ordering::Relaxed) {
+                let free = out.get_available_space_in_frames().unwrap() as usize;
+                let mut data = Vec::with_capacity(free * 8);
+                for _ in 0..free {
+                    let v = 0.0005 * (2.0 * std::f32::consts::PI * 1000.0 * (n % RATE) as f32 / RATE as f32).sin();
+                    n += 1;
+                    data.extend_from_slice(&v.to_le_bytes());
+                    data.extend_from_slice(&v.to_le_bytes());
+                }
+                render.write_to_device(&data, None).unwrap();
+                thread::sleep(Duration::from_millis(20));
+            }
+        });
+        thread::sleep(Duration::from_millis(300));
+        // The loudest the 1 kHz band gets in a second, in dB. The fallback to the whole output must not hide a refusal.
+        let heard = |pid: u32| {
+            open(pid).expect("Windows lets one program be heard");
+            let best = Arc::new(std::sync::Mutex::new(FINE_FLOOR_DB));
+            let to = Arc::clone(&best);
+            let listener = listen(
+                pid,
+                move |l| {
+                    if let Some(f) = &l.fine {
+                        let mut b = to.lock().unwrap();
+                        *b = b.max(f[68]);
+                    }
+                },
+                |e: String| panic!("{e}"),
+            );
+            listener.set_detail(true);
+            thread::sleep(Duration::from_millis(1000));
+            drop(listener);
+            *best.lock().unwrap()
+        };
+        let own = heard(std::process::id());
+        let mut other = std::process::Command::new("ping").args(["-n", "10", "127.0.0.1"]).stdout(std::process::Stdio::null()).spawn().unwrap();
+        let elsewhere = heard(other.id());
+        let _ = other.kill();
+        let _ = other.wait();
+        stop.store(true, Ordering::Relaxed);
+        player.join().unwrap();
+        println!("own tone {own} dB, heard from another program {elsewhere} dB");
+        assert!(own > -80.0, "the tone of this program is heard: {own}");
+        assert!(elsewhere < -110.0, "and is not heard when listening to another: {elsewhere}");
     }
 }

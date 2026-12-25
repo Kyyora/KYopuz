@@ -420,6 +420,7 @@ impl Session {
             let fail = self.clone();
             let who = id.to_string();
             g.audio = Some(crate::audio::listen(
+                self.backend.server_pid,
                 move |lv| {
                     let mut levels = json!({ "b": lv.bands.to_vec(), "low": lv.low });
                     if let Some(f) = &lv.fine {
