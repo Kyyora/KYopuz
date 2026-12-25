@@ -84,7 +84,8 @@ try {
         }
     }
     $ended = $process.WaitForExit($(if ($Measure) { 2000 } else { $Seconds * 1000 }))
-    if (-not $ended) { Stop-Process -Id $process.Id -Force }
+    # It may close by itself between the wait and here.
+    if (-not $ended) { Stop-Process -Id $process.Id -Force -ErrorAction Ignore }
 } finally {
     foreach ($k in $before.Keys) { [Environment]::SetEnvironmentVariable($k, $before[$k]) }
     Start-Sleep -Milliseconds 1000
