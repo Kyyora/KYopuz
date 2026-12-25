@@ -3,7 +3,7 @@
 //! The app runs `KYopuz.exe hearts` now and then: at its start, after another source was chosen and after a
 //! heart changed. A song is the same on both sides when Jellyfin names the very file Kopuz plays, never by title.
 //!
-//! What both sides agreed on last time is kept (`data\hearts\state.json`). With it a missing heart can be read:
+//! What both sides agreed on last time is kept (`data\hearts`, one file for each library on this PC). With it a missing heart can be read:
 //! a song that was agreed on and has lost its heart on one side was taken out there, and loses it on the other
 //! side too. Anything else that only one side has is new, and is added to the other.
 //!
@@ -25,8 +25,8 @@ use serde_json::{Value, json};
 
 use crate::{grpc, jellyfin, jellyfin::Login, lyrics, store, util, win};
 
-/// Kopuz's name for the library on this PC that every install has.
-const LOCAL: &str = "local";
+/// Kopuz's name for libraries of folders on this PC; there can be more than one.
+const FOLDERS: &str = "folders";
 const PAGE: usize = 2000;
 
 #[derive(Default, Serialize, Deserialize)]
@@ -181,7 +181,7 @@ pub async fn hearts(opts: Opts) -> Result<i32> {
     let sources = api.call("GetSources", &json!({})).await?;
     let said = match jellyfin::login_for(&sources) {
         None => json!({ "state": "no-login" }),
-        Some(login) => match run(&api, &sources, login, &store::data_dir("hearts"), opts.look).await {
+        Some(login) => match all(&api, &sources, login, &store::data_dir("hearts"), opts.look).await {
             Ok(said) => said,
             Err(e) => {
                 store::append_log("kyopuz", "warn", &format!("favorites: {e:#}"));
@@ -193,8 +193,38 @@ pub async fn hearts(opts: Opts) -> Result<i32> {
     Ok(0)
 }
 
-async fn run(api: &impl Player, sources: &Value, login: Login, dir: &Path, look: bool) -> Result<Value> {
-    let file = dir.join("state.json");
+fn file_of(dir: &Path, library: &str) -> std::path::PathBuf {
+    let name: String = library.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '_' }).collect();
+    dir.join(format!("{name}.json"))
+}
+
+/// The library that is chosen now; while Jellyfin is, every one that was chosen before, for the server's side of it.
+async fn all(api: &impl Player, sources: &Value, login: Login, dir: &Path, look: bool) -> Result<Value> {
+    let ours = sources["sources"].as_array().map(Vec::as_slice).unwrap_or_default().iter().filter(|s| s["service"]["id"] == FOLDERS);
+    let mut said = json!({ "state": "waiting" });
+    let here = ours.clone().find(|s| s["active"] == true).and_then(|s| s["id"].as_str());
+    if let Some(id) = here {
+        return run(api, sources, login, dir, id, true, look).await;
+    }
+    for id in ours.filter_map(|s| s["id"].as_str()).filter(|id| file_of(dir, id).is_file()) {
+        let one = run(api, sources, login.clone(), dir, id, false, look).await?;
+        if said["state"] == "waiting" {
+            said = one;
+            continue;
+        }
+        for (name, value) in one.as_object().into_iter().flatten() {
+            match (said[name].as_u64(), value.as_u64()) {
+                (Some(a), Some(b)) => said[name] = json!(a + b),
+                _ if *value == true => said[name] = json!(true),
+                _ => {}
+            }
+        }
+    }
+    Ok(said)
+}
+
+async fn run(api: &impl Player, sources: &Value, login: Login, dir: &Path, library_id: &str, here: bool, look: bool) -> Result<Value> {
+    let file = file_of(dir, library_id);
     let who = format!("{} {}", login.url.trim_end_matches('/').to_lowercase(), login.user_id);
     let mut state: State = match std::fs::read(&file) {
         // A file that can't be read is no reason to forget what was agreed on: then nothing is done.
@@ -206,8 +236,6 @@ async fn run(api: &impl Player, sources: &Value, login: Login, dir: &Path, look:
     if first {
         state = State { who, ..State::default() };
     }
-    let active = sources["sources"].as_array().and_then(|all| all.iter().find(|s| s["active"] == true));
-    let here = active.is_some_and(|s| s["id"] == LOCAL);
     let there = jellyfin::active_is(sources, &login);
 
     if here {
@@ -216,7 +244,7 @@ async fn run(api: &impl Player, sources: &Value, login: Login, dir: &Path, look:
         state.local = Some(refs.iter().filter_map(Value::as_str).map(str::to_string).collect());
     }
     let Some(local_keys) = state.local.clone() else {
-        return Ok(json!({ "state": "waiting", "why": "local" }));
+        return Ok(json!({ "state": "waiting" }));
     };
     let server = Server { login, net: agent() };
     let loved = tokio::task::block_in_place(|| server.songs(true))?;
@@ -259,8 +287,8 @@ async fn run(api: &impl Player, sources: &Value, login: Login, dir: &Path, look:
     }
     if first && (!keys.is_empty() || !loved.is_empty()) {
         let copy = json!({ "saved": util::now_iso(), "local": local_keys, "jellyfin": loved });
-        let name = format!("before-{}.json", util::now_iso().replace([':', '.'], "-"));
-        store::write_atomic(&dir.join(name), &serde_json::to_vec_pretty(&copy)?).context("save both lists first")?;
+        let name = format!("{}-{}", util::now_iso().replace([':', '.'], "-"), file.file_name().unwrap_or_default().to_string_lossy());
+        store::write_atomic(&dir.join("before").join(name), &serde_json::to_vec_pretty(&copy)?).context("save both lists first")?;
     }
 
     // Each step is written down as it happens, so a run that breaks off leaves nothing to guess.
@@ -501,7 +529,7 @@ mod tests {
             // While Jellyfin is chosen, Kopuz speaks of its songs: this one knows none, so the server is told directly.
             let elsewhere = Fake { songs: vec![], hearts: Mutex::default(), jobs: Mutex::default() };
             let api = if active == "local" { &self.pc } else { &elsewhere };
-            let said = run(api, &sources, self.login.clone(), &self.dir, false).await.unwrap();
+            let said = all(api, &sources, self.login.clone(), &self.dir, false).await.unwrap();
             *self.pc.jobs.lock().unwrap() += *elsewhere.jobs.lock().unwrap();
             said
         }
@@ -531,7 +559,7 @@ mod tests {
         let w = World::new(&[0, 1], &[1, 2]);
         let said = w.go("local").await;
         assert_eq!((w.pc(), w.server()), (vec![0, 1, 2], vec![0, 1, 2]), "{said}");
-        let saved = std::fs::read_dir(&w.dir).unwrap().flatten().find(|f| f.file_name().to_string_lossy().starts_with("before-")).expect("both lists were saved");
+        let saved = std::fs::read_dir(w.dir.join("before")).unwrap().flatten().next().expect("both lists were saved");
         let saved: Value = serde_json::from_slice(&std::fs::read(saved.path()).unwrap()).unwrap();
         assert_eq!((saved["local"].as_array().unwrap().len(), saved["jellyfin"].as_object().unwrap().len()), (2, 2));
 
@@ -585,14 +613,105 @@ mod tests {
     async fn a_server_that_does_not_answer_changes_nothing() {
         let mut w = World::new(&[0], &[0]);
         w.go("local").await;
-        let state = std::fs::read(w.dir.join("state.json")).unwrap();
+        let state = std::fs::read(w.dir.join("local.json")).unwrap();
         let url = std::mem::replace(&mut w.login.url, "http://127.0.0.1:9".into());
-        let sources = json!({ "sources": [{ "id": "local", "active": true }] });
+        let sources = json!({ "sources": [{ "id": "local", "service": { "id": "folders" }, "active": true }] });
         // The same server as before, only out of reach.
         let mut old: State = serde_json::from_slice(&state).unwrap();
         old.who = old.who.replace(&url, &w.login.url);
-        std::fs::write(w.dir.join("state.json"), serde_json::to_vec(&old).unwrap()).unwrap();
-        assert!(run(&w.pc, &sources, w.login.clone(), &w.dir, false).await.is_err());
+        std::fs::write(w.dir.join("local.json"), serde_json::to_vec(&old).unwrap()).unwrap();
+        assert!(all(&w.pc, &sources, w.login.clone(), &w.dir, false).await.is_err());
         assert_eq!((w.pc(), w.server()), (vec![0], vec![0]));
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_library_never_chosen_waits() {
+        let w = World::new(&[0], &[1]);
+        assert_eq!(w.go("jf").await["state"], "waiting");
+        assert_eq!((w.pc(), w.server()), (vec![0], vec![1]));
+    }
+
+    /// With Kopuz's real service on a library of its own: `KYOPUZ_TEST_KOPUZD=<kopuzd.exe> cargo test real_kopuz -- --ignored`.
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore = "needs kopuzd.exe"]
+    async fn with_the_real_kopuz() {
+        let mut w = World::new(&[], &[1, 2]);
+        for (i, song) in w.songs.iter().enumerate() {
+            // Half a second of silence, each file a little longer than the one before.
+            let data = 8000 + 800 * i as u32;
+            let mut wav = b"RIFF".to_vec();
+            wav.extend((36 + data).to_le_bytes());
+            wav.extend(b"WAVEfmt \x10\0\0\0\x01\0\x01\0\x40\x1f\0\0\x80\x3e\0\0\x02\0\x10\0data");
+            wav.extend(data.to_le_bytes());
+            wav.resize(44 + data as usize, 0);
+            std::fs::remove_file(song).unwrap();
+            std::fs::write(Path::new(song).with_extension("wav"), wav).unwrap();
+        }
+        for song in &mut w.songs {
+            *song = Path::new(song).with_extension("wav").to_string_lossy().into_owned();
+        }
+        for (item, song) in w.items.lock().unwrap().values_mut().zip(&w.songs) {
+            item.0 = song.to_uppercase();
+        }
+        let (home, pipe) = (w.dir.join("home"), format!(r"\\.\pipe\kyopuz-hearts-{}", util::random_token()));
+        for d in ["AppData/Roaming", "AppData/Local/Temp"] {
+            std::fs::create_dir_all(home.join(d)).unwrap();
+        }
+        let mut kopuz = std::process::Command::new(std::env::var_os("KYOPUZ_TEST_KOPUZD").expect("KYOPUZ_TEST_KOPUZD"))
+            .args(["--socket", &pipe])
+            // Else it begins with the PC's own Music folder.
+            .env("KOPUZ_CONFIG_MUSIC_DIRECTORY", json!([w.dir.join("Music")]).to_string())
+            .env("USERPROFILE", &home)
+            .env("APPDATA", home.join("AppData/Roaming"))
+            .env("LOCALAPPDATA", home.join("AppData/Local"))
+            .env("TEMP", home.join("AppData/Local/Temp"))
+            .env("TMP", home.join("AppData/Local/Temp"))
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        let done = tokio::spawn({
+            let (dir, login, songs, items, pid) = (w.dir.clone(), w.login.clone(), w.songs.clone(), w.items.clone(), kopuz.id());
+            async move {
+                let mut api = None;
+                for _ in 0..40 {
+                    tokio::time::sleep(Duration::from_millis(250)).await;
+                    if let Ok(client) = grpc::Client::connect(&pipe, &[pid]).await {
+                        api = Some(client);
+                        break;
+                    }
+                }
+                let api = api.expect("kopuzd answers");
+                for _ in 0..80 {
+                    if library(&api).await.is_ok_and(|all| all.len() == 4) {
+                        break;
+                    }
+                    tokio::time::sleep(Duration::from_millis(250)).await;
+                }
+                let keys = library(&api).await.unwrap();
+                assert_eq!(keys.keys().cloned().collect::<BTreeSet<_>>(), songs.iter().map(|s| norm(s)).collect(), "Kopuz's keys are the files");
+                let key = |i: usize| keys[&norm(&songs[i])].clone();
+                Player::call(&api, "SetFavorite", json!({ "key": key(0), "favorite": true })).await.unwrap();
+
+                let sources = Player::call(&api, "GetSources", json!({})).await.unwrap();
+                let said = all(&api, &sources, login.clone(), &dir, false).await.unwrap();
+                assert_eq!((said["state"].as_str(), said["hearted"].as_u64()), (Some("ok"), Some(3)), "{said}");
+                let hearts = |list: Value| list["refs"].as_array().unwrap().iter().map(|k| norm(k.as_str().unwrap())).collect::<BTreeSet<_>>();
+                let now = hearts(Player::call(&api, "GetFavorites", json!({})).await.unwrap());
+                assert_eq!(now, (0..3).map(|i| norm(&songs[i])).collect());
+                assert!(items.lock().unwrap()["id0"].1);
+
+                Player::call(&api, "SetFavorite", json!({ "key": key(1), "favorite": false })).await.unwrap();
+                items.lock().unwrap().get_mut("id2").unwrap().1 = false;
+                let said = all(&api, &sources, login, &dir, false).await.unwrap();
+                assert_eq!(said["removed"], 2, "{said}");
+                assert_eq!(hearts(Player::call(&api, "GetFavorites", json!({})).await.unwrap()), BTreeSet::from([norm(&songs[0])]));
+                assert!(!items.lock().unwrap()["id1"].1);
+            }
+        })
+        .await;
+        let _ = kopuz.kill();
+        let _ = kopuz.wait();
+        done.unwrap();
     }
 }
