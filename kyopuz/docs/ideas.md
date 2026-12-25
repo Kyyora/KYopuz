@@ -13,9 +13,12 @@ copies its code, and nothing may use its servers: they only allow their own app.
 - **Moving colours behind the lyrics**, from the cover (Appearance › Colour › Background). Off unless chosen; only
   transforms move, and they stand still when Motion is off.
 - **A sound visualizer** (Appearance › Colour): bars under the lyrics, or the moving colours and the glow pulse with
-  the beat. The helper listens to what Windows plays (other programs too) only while the lyrics are on screen and
+  the beat. The helper listens to Kopuz's own sound (no other program's) only while the lyrics are on screen and
   a song plays, and hands Lyrics+ 24 levels about 30 times a second (`kopuz.audio`).
 - **Three new letter effects**: Pop, Jelly, Neon.
+- **Shouted lines**: marked by hand (the megaphone beside a line, or S while it is sung), kept with the song. They slam in,
+  shake and glow. Finding them by themselves needs the voice alone: in the whole mix of "A" by SiM neither loudness,
+  brightness nor noise told the three shouted lines from the others.
 - **Words light up in songs only timed by line**: the words get a guessed pace by their syllables. It can be turned
   off in Appearance › Karaoke. The source line at the bottom says "words guessed".
 - **Pause dots in more songs**: a long empty timed line (how most LRC files write a pause) shows the dots, and the
@@ -50,7 +53,6 @@ copies its code, and nothing may use its servers: they only allow their own app.
 | Idea | From | Notes |
 |---|---|---|
 | The real sound in the full player's own bars too | | Those bars are Kopuz's and made up. A one-line hook in `NowPlayingView` could ask KY for the helper's levels |
-| Hear only Kopuz, not other programs | | Windows 11 can listen to one program (process loopback, `wasapi` has it); this PC has Windows 10 |
 | Letters that hop on the beat | ivLyrics | The levels are there now (`kopuz.audio`) |
 | Lyrics on the desktop, above other windows | ivLyrics (Overlay) | A small window of its own in `apps/winui/KY` |
 | Kinetic lyrics: one or two big words at a time, full screen | ivLyrics (Motion) | A new view mode in Lyrics+ |

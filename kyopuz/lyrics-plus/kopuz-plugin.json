@@ -113,7 +113,7 @@
       "default": "off",
       "options": ["off", "bars", "pulse", "both"],
       "label": "Sound visualizer",
-      "description": "Follows what Windows plays, other programs included. bars: bars under the lyrics. pulse: the moving colours and the glow follow the beat. both: the two. Off when Motion is off."
+      "description": "Follows the song and nothing else the PC plays. bars: bars under the lyrics. pulse: the moving colours and the glow follow the beat. both: the two. Off when Motion is off."
     },
     "glow": {
       "type": "number",
