@@ -858,6 +858,9 @@ public sealed partial class SettingsPage : KopuzPage
         Card("\uE81E", "Player bar position", null, Picker(config.PlayerBarPosition == PlayerBarPosition.Top ? PlayerBarPosition.Top : PlayerBarPosition.Bottom,
             [new("Bottom", PlayerBarPosition.Bottom), new("Top", PlayerBarPosition.Top)], value => new ConfigEdit { PlayerBarPosition = value }), SettingKey.PlayerBarPosition);
         Card("\uE916", "Reduce animations", "Turn off page transitions and visualizers.", Toggle(config.ReduceAnimations, value => new ConfigEdit { ReduceAnimations = value }), SettingKey.ReduceAnimations);
+        var snow = new ToggleSwitch { IsOn = ChristmasSnow.Enabled, OnContent = WireText.T("On"), OffContent = WireText.T("Off"), MinWidth = 0 };
+        snow.Toggled += (_, _) => ChristmasSnow.Enabled = snow.IsOn;
+        Card("\uE787", "Christmas snow", "Snow falls for a moment when Kopuz opens on Christmas Eve and Christmas Day.", snow);
         Card("\uE740", "Use player bar in fullscreen", "Keep the standard player bar in fullscreen mode.",
             Toggle(config.FullscreenUsePlayerBar, value => new ConfigEdit { FullscreenUsePlayerBar = value }), SettingKey.FullscreenUsePlayerBar);
     }
