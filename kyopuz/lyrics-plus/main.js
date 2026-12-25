@@ -334,7 +334,13 @@ function ttmlLines(xml) {
   const doc = new DOMParser().parseFromString(xml, 'application/xml');
   if (doc.getElementsByTagName('parsererror').length) return null;
   const clean = (u) => ({ text: u.text, startMs: u.startMs, endMs: u.endMs, joinNext: u.joinNext });
+  // Who sings: the first singer keeps the usual side, any other takes the opposite one. "v1000" is everyone at once.
+  const TTM = 'http://www.w3.org/ns/ttml#metadata';
+  const agentOf = (el) => el && el.getAttribute ? (el.getAttributeNS(TTM, 'agent') || el.getAttribute('ttm:agent') || '') : '';
+  let first = '';
   return [...doc.getElementsByTagNameNS('*', 'p')].map((p) => {
+    const agent = agentOf(p) || agentOf(p.parentNode);
+    if (agent && agent !== 'v1000' && !first) first = agent;
     const all = [];
     ttmlUnits(p, all, false);
     const units = finish(all.filter((u) => !u.bg).map(clean));
@@ -342,6 +348,8 @@ function ttmlLines(xml) {
     const begin = ttmlMs(p.getAttribute('begin'));
     const end = ttmlMs(p.getAttribute('end'));
     const extra = {};
+    if (agent) extra.agent = agent;
+    if (agent && first && agent !== first && agent !== 'v1000') extra.oppositeTurn = true;
     if (units.length) extra.units = units;
     if (bgUnits.length) {
       extra.bg = [{ text: joinUnits(bgUnits), startMs: bgUnits[0].startMs, endMs: bgUnits[bgUnits.length - 1].endMs, units: bgUnits }];
@@ -3900,6 +3908,7 @@ export default async function activate(kopuz) {
   const KAR_EDGE = 0.7;    // em: the soft edge between sung and unsung (LP_CSS .lp-c has the same)
   const KAR_PAD = 0.16;    // em: room around a letter for the parts its glyph draws outside its width (same)
   const KAR_LEAD = 70;     // ms: a letter starts to move this long before it lights up
+  const CO_MIN_MS = 300;   // ms: a line still sung this long after the next starts stays lit with it
   const HELD_MS = 900;     // a word sung for this long swells and glows (Glide)
   const LINE_MS = 350;     // a line's own fade in and out
   const REST_MS = 450;     // the letters of a finished line settle in this time
@@ -4437,15 +4446,36 @@ export default async function activate(kopuz) {
     endBrowse();
   }
 
+  /**
+   * A line still being sung when the next one starts: two singers at once. Its last word ends well after the
+   * next line begins (a little overlap is only how the times were rounded). -1 when there is none.
+   */
+  function coAt(ai, t) {
+    if (ai <= 0 || !vs.items[ai]) return -1;
+    const next = vs.items[ai].startMs;
+    for (let i = ai - 1; i >= Math.max(0, ai - 3); i--) {
+      const it = vs.items[i];
+      if (it.kind !== 'line' || !it.pieces.length) continue;
+      let end = 0;
+      for (const pc of it.pieces) end = Math.max(end, pc.e);
+      if (t < end && end > next + CO_MIN_MS) return i;
+    }
+    return -1;
+  }
+
   /** Make item `ai` the active one: its letters, classes by distance (the line just before settles and dims), spring target. */
   function setActive(ai) {
     const was = vs.active;
+    const wasCo = vs.co;
     vs.active = ai;
+    const co = coAt(ai, LP.clock.now());
+    vs.co = co;
     const cur = vs.items[ai];
     // Built before the classes change: they are measured from the line as it is laid out now.
     if (cur) startLine(cur, was === ai ? karRest : cur.el.classList.contains('lp-hid') ? 0 : nearLight);
+    if (co >= 0) startLine(vs.items[co], karRest);
     vs.items.forEach((it, i) => {
-      const d = ai < 0 ? 9 : Math.abs(i - ai);
+      const d = ai < 0 ? 9 : i === co ? 0 : Math.abs(i - ai);
       const before = ai >= 0 && i < ai;
       const after = ai < 0 || i > ai;
       const n = ai < 0 ? i + 1 : Math.abs(i - ai);
@@ -4454,9 +4484,9 @@ export default async function activate(kopuz) {
       const cls = `${it.kind === 'gap' ? 'lp-gap' : 'lp-line'}${it.duet ? ' lp-duet' : ''}`
         + (d === 0 ? ' lp-on' : d === 1 ? ' lp-d1' : d === 2 ? ' lp-d2' : ' lp-far')
         + (before ? ' lp-pre' : '') + (after ? ' lp-post' : '') + (hid ? ' lp-hid' : '') + (it.gone ? ' lp-gone' : '')
-        + (it.kar ? ' lp-kar' : '') + (it.out ? ' lp-out' : '');
+        + (it.kar ? ' lp-kar' : '') + (it.out ? ' lp-out' : '') + (i === co ? ' lp-co' : '');
       if (it.el.className !== cls) it.el.className = cls;
-      if (i !== ai && it.kar) endLine(it, i === was);
+      if (i !== ai && i !== co && it.kar) endLine(it, i === was || i === wasCo);
     });
     measure();
     holdFades();
@@ -4571,7 +4601,7 @@ export default async function activate(kopuz) {
     const mode = motionMode();
     let moved = false;
     const ai = activeAt(vs.items, t);
-    if (ai !== vs.active) {
+    if (ai !== vs.active || coAt(ai, t) !== vs.co) {
       setActive(ai);
       if (performance.now() - probedAt > 20000) probeRefresh();
       if (vs.first) { vs.pos = vs.target; vs.vel = 0; vs.first = false; }
@@ -4579,6 +4609,8 @@ export default async function activate(kopuz) {
     }
     const cur = vs.items[Math.max(0, vs.active)];
     for (const pc of cur.pieces) if (setPiece(pc, t, cur.kar)) moved = true;
+    const coIt = vs.co >= 0 ? vs.items[vs.co] : null;
+    if (coIt) for (const pc of coIt.pieces) if (setPiece(pc, t, coIt.kar)) moved = true;
     if (stepLines(cur, now)) moved = true;
     if (stepFades(now)) moved = true;
     stepDots(now);
@@ -4615,10 +4647,11 @@ export default async function activate(kopuz) {
     // Playing, nothing moved: a word still filling (or its letters moving) needs frames; otherwise
     // sleep until the next word or line starts.
     let next = Infinity;
-    for (const pc of cur.pieces) {
+    for (const pc of coIt ? [...cur.pieces, ...coIt.pieces] : cur.pieces) {
       if (t < pc.s - KAR_LEAD) next = Math.min(next, pc.s - KAR_LEAD);
       else if (t < pc.e + pc.tail) return 0;
     }
+    if (coIt) for (const pc of coIt.pieces) next = Math.min(next, pc.e);   // where it stops being sung
     const nx = vs.items[vs.active + 1];
     if (nx) next = Math.min(next, nx.startMs);
     return clamp(next - t, 0, vs.dots.length ? DOTS_MS : IDLE_MAX_MS);
@@ -6139,7 +6172,7 @@ export default async function activate(kopuz) {
     ui.box && ui.box.remove();
     const plain = dispMode() === 'plain' || src.type === 'plain' || !src.lines.length;
     const box = h('div', { class: plain ? 'lp-plain' : 'lp-lines' });
-    vs = { sig, key: tr.key, src, items: [], lines: [], active: -2, pos: 0, vel: 0, target: 0, aim: 0, written: null, box, stageH: 0, plain, first: true, last: 0, out: [], fades: [], dots: [], tidy: false };
+    vs = { sig, key: tr.key, src, items: [], lines: [], active: -2, co: -1, pos: 0, vel: 0, target: 0, aim: 0, written: null, box, stageH: 0, plain, first: true, last: 0, out: [], fades: [], dots: [], tidy: false };
     // Plain lyrics: one item per line (rows included), no karaoke, no gaps, no frame loop.
     if (plain) vs.items = src.lines.map((ln, i) => lineItem(vs, ln, i, 'line', true));
     else vs.items = buildItems(vs, src, dispMode());
