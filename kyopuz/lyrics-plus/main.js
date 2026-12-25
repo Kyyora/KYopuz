@@ -2106,9 +2106,11 @@ export default async function activate(kopuz) {
   // once per song (kept for the last few). Its strongest colour is made light enough to read on a dark page,
   // or dark enough on a light one.
   let coverTint = '';
+  let coverWash = null;   // three colours for the moving background, or null
   let coverFor = '';
   const coverTints = new Map();
-  const coverWanted = () => kopuz.settings.get('sungColor') === 'cover';
+  const washOn = () => kopuz.settings.get('backdrop') === 'colours';
+  const coverWanted = () => kopuz.settings.get('sungColor') === 'cover' || washOn();
 
   function tintOf(url, darkPage) {
     return new Promise((resolve) => {
@@ -2132,13 +2134,19 @@ export default async function activate(kopuz) {
             const bin = bins[Math.floor(hue * 2) % 12];
             bin.w += w; bin.r += px[i] * w; bin.g += px[i + 1] * w; bin.b += px[i + 2] * w;
           }
-          const best = bins.reduce((a, x) => (x.w > a.w ? x : a));
-          if (best.w < 0.5) { resolve(''); return; }   // a grey cover: the lyrics' own colour
-          const [hh, ss] = hslOf(best.r / best.w, best.g / best.w, best.b / best.w);
-          resolve(`hsl(${Math.round(hh)} ${Math.round(Math.max(ss, 0.5) * 100)}% ${darkPage ? 74 : 36}%)`);
-        } catch (_) { resolve(''); }
+          const ranked = bins.filter((x) => x.w >= 0.5).sort((a, b) => b.w - a.w);
+          if (!ranked.length) { resolve({ tint: '', wash: null }); return; }   // a grey cover: the lyrics' own colour
+          const hsl = (x) => hslOf(x.r / x.w, x.g / x.w, x.b / x.w);
+          const [hh, ss] = hsl(ranked[0]);
+          // The background: the three strongest colours (the first again when there are fewer), mid-dark.
+          const wash = [0, 1, 2].map((i) => {
+            const [h2, s2] = hsl(ranked[i] || ranked[i % ranked.length]);
+            return `hsl(${Math.round(h2)} ${Math.round(Math.max(s2, 0.45) * 100)}% ${darkPage ? 42 : 70}%)`;
+          });
+          resolve({ tint: `hsl(${Math.round(hh)} ${Math.round(Math.max(ss, 0.5) * 100)}% ${darkPage ? 74 : 36}%)`, wash });
+        } catch (_) { resolve({ tint: '', wash: null }); }
       };
-      img.onerror = () => resolve('');
+      img.onerror = () => resolve({ tint: '', wash: null });
       img.src = url;
     });
   }
@@ -2163,19 +2171,21 @@ export default async function activate(kopuz) {
     const key = tr && tr.key ? String(tr.key) : '';
     if (!coverWanted() || key === coverFor) return;
     coverFor = key;
-    let tint = coverTints.get(key);
-    if (tint === undefined && key && kopuz.library && typeof kopuz.library.artwork === 'function') {
+    let got = coverTints.get(key);
+    if (got === undefined && key && kopuz.library && typeof kopuz.library.artwork === 'function') {
       try {
         const art = await kopuz.library.artwork(key);
-        tint = art && art.url ? await tintOf(art.url, darkPage()) : '';
-      } catch (e) { warnOnce('artwork', e); tint = ''; }
-      coverTints.set(key, tint);
+        got = art && art.url ? await tintOf(art.url, darkPage()) : null;
+      } catch (e) { warnOnce('artwork', e); got = null; }
+      coverTints.set(key, got);
       if (coverTints.size > 20) coverTints.delete(coverTints.keys().next().value);
     }
     if (coverFor !== key) return;   // another song came on meanwhile
-    tint = tint || '';
-    if (tint !== coverTint) {
+    const tint = (got && got.tint) || '';
+    const wash = (got && got.wash) || null;
+    if (tint !== coverTint || String(wash) !== String(coverWash)) {
       coverTint = tint;
+      coverWash = wash;
       applyLook();
       if (setOpen()) paintLook();
     }
@@ -2239,6 +2249,7 @@ export default async function activate(kopuz) {
     { key: 'scrimLevel', page: 'appearance', type: 'num', hidden: true, def: 80, min: 40, max: 95, step: 5, label: 'Background darkness', unit: '%' },
     { key: 'guessWords', page: 'appearance', type: 'bool', def: true, label: 'Guess the words of line-timed lyrics', desc: 'When a song is only timed by line, its words still light up one by one, at a guessed pace.', group: 'karaoke' },
     { key: 'sungColor', page: 'appearance', type: 'select', def: 'white', custom: true, label: 'Colour of sung words', options: SUNG_COLORS.map((c) => c[0]), optLabels: Object.fromEntries(SUNG_COLORS.map((c) => [c[0], c[1]])), desc: 'The colour words take as they are sung.', group: 'colour' },
+    { key: 'backdrop', page: 'appearance', type: 'select', def: 'app', label: 'Background', options: ['app', 'colours'], optLabels: { app: "The app's own", colours: 'Moving colours from the cover' }, desc: 'What is behind the lyrics. Moving colours drift slowly and stand still when Motion is off.', group: 'colour' },
     { key: 'glow', page: 'appearance', type: 'num', def: 0, min: 0, max: 100, step: 5, unit: '%', label: 'Glow', desc: 'A soft light around the words being sung.', group: 'colour' },
     { key: 'gapDots', page: 'appearance', type: 'bool', def: true, label: 'Gap dots', desc: 'Three dots during long instrumental gaps.', group: 'karaoke' },
     { key: 'settingsMotion', page: 'appearance', type: 'bool', def: true, label: 'Animate the previews', desc: 'Off keeps this page still, which is easier on weak computers.', group: 'karaoke' },
@@ -3133,7 +3144,7 @@ export default async function activate(kopuz) {
   /** The five Appearance tabs and the rows each one shows, in reading order. */
   const LOOK_TABS = [
     { id: 'karaoke', label: 'Karaoke', keys: ['karaoke', 'karaokeStyle', 'guessWords', 'gapDots', 'settingsMotion'] },
-    { id: 'colour', label: 'Colour', keys: ['sungColor', 'glow'] },
+    { id: 'colour', label: 'Colour', keys: ['sungColor', 'glow', 'backdrop'] },
     { id: 'lines', label: 'Lines', keys: ['othersBrightness', 'blurOthers', 'linesBefore', 'linesAfter', 'lineGap'] },
     { id: 'text', label: 'Text', keys: ['fontFamily', 'fontScale', 'originalWeight', 'activeScale', 'align'] },
     { id: 'translation', label: 'Translation', keys: ['pronunciationScale', 'pronunciationOpacity', 'translationScale', 'translationOpacity'] },
@@ -3142,11 +3153,11 @@ export default async function activate(kopuz) {
 
   // Looks: a few finished styles, each a set of the settings above. Picking one writes them all; changing
   // any of them afterwards makes the look "Custom". Font, sizes and translation rows are not part of a look.
-  const LOOK_BASE = { karaoke: 'letter', karaokeStyle: 'glide', align: 'auto', activeScale: 100, othersBrightness: 25, blurOthers: 30, originalWeight: 600, lineGap: 100, linesBefore: 'all', linesAfter: 'all', sungColor: 'white', glow: 0 };
+  const LOOK_BASE = { karaoke: 'letter', karaokeStyle: 'glide', align: 'auto', activeScale: 100, othersBrightness: 25, blurOthers: 30, originalWeight: 600, lineGap: 100, linesBefore: 'all', linesAfter: 'all', sungColor: 'white', glow: 0, backdrop: 'app' };
   const LOOKS = [
     { id: 'classic', name: 'Classic', desc: 'Soft rise, white letters', v: {} },
     { id: 'spotlight', name: 'Spotlight', desc: 'Big centred line, the rest fades away', v: { align: 'center', activeScale: 115, othersBrightness: 18, blurOthers: 55, originalWeight: 700, lineGap: 110, glow: 35 } },
-    { id: 'cover', name: 'Cover colours', desc: 'Sung words take the colour of the album cover', v: { align: 'center', activeScale: 108, othersBrightness: 22, blurOthers: 40, originalWeight: 700, sungColor: 'cover', glow: 30 } },
+    { id: 'cover', name: 'Cover colours', desc: 'The cover\'s colours, in the words and drifting behind them', v: { align: 'center', activeScale: 108, othersBrightness: 22, blurOthers: 40, originalWeight: 700, sungColor: 'cover', glow: 30, backdrop: 'colours' } },
     { id: 'calm', name: 'Calm', desc: 'Word by word, nothing moves, easy to read', v: { karaoke: 'word', karaokeStyle: 'clean', othersBrightness: 45, blurOthers: 0, originalWeight: 500, lineGap: 120 } },
     { id: 'neon', name: 'Neon night', desc: 'Pink neon letters that stay lit', v: { karaokeStyle: 'neon', align: 'center', activeScale: 110, othersBrightness: 20, blurOthers: 40, originalWeight: 700, sungColor: 'rose', glow: 40 } },
     { id: 'party', name: 'Party', desc: 'Golden letters that hop', v: { karaokeStyle: 'bounce', align: 'center', activeScale: 112, othersBrightness: 30, blurOthers: 20, originalWeight: 800, sungColor: 'gold', glow: 25 } },
@@ -4782,6 +4793,9 @@ export default async function activate(kopuz) {
     root.classList.toggle('lp-blurset', blur !== 30);
     root.classList.toggle('lp-nogap', !get('gapDots'));
     root.classList.toggle('lp-glow', Number(vars['--lp-gk']) > 0);
+    const wash = washOn() && coverWash;
+    root.classList.toggle('lp-washon', !!wash);
+    if (wash) wash.forEach((c, i) => st.setProperty(`--lp-w${i + 1}`, c));
     root.classList.toggle('lp-nosrc', !get('showSources'));
     if (get('showSources') === false) closeSrcPop();
     root.classList.toggle('lp-mo', motionMode() === 'off');
@@ -5823,7 +5837,9 @@ export default async function activate(kopuz) {
     ui.now = h('button', {
       type: 'button', class: 'lp-tonow', title: 'Back to the line being sung (Esc)', onclick: () => endBrowse(),
     }, ui.nowIcon, ui.nowText);
+    ui.wash = h('div', { class: 'lp-wash', 'aria-hidden': 'true' }, h('i', null), h('i', null), h('i', null));
     root = h('div', { class: 'lp-root', role: 'region', 'aria-label': 'Lyrics+', tabindex: '-1' },
+      ui.wash,
       ui.pill,
       ui.srcLine,
       ui.fileIn,
@@ -7419,6 +7435,19 @@ const LP_CSS = `
 .lp-gap{height:1.4em;display:flex;justify-content:var(--lp-just,flex-start);align-items:center;gap:.45em;opacity:var(--lp-far,.25);transition:opacity .4s ease}
 .lp-root.lp-nogap .lp-gap{height:0;overflow:hidden;opacity:0}
 .lp-line.lp-void{display:none}
+/* Moving colours from the cover (Background): three soft spots that drift. Only transforms move, so the
+   compositor does it without drawing anything again; with Motion off they stand still. */
+@property --lp-w1{syntax:'<color>';inherits:true;initial-value:transparent}
+@property --lp-w2{syntax:'<color>';inherits:true;initial-value:transparent}
+@property --lp-w3{syntax:'<color>';inherits:true;initial-value:transparent}
+.lp-wash{position:absolute;inset:0;z-index:0;overflow:hidden;pointer-events:none;display:none}
+.lp-root.lp-washon .lp-wash{display:block;transition:--lp-w1 1.6s ease,--lp-w2 1.6s ease,--lp-w3 1.6s ease}
+.lp-wash i{position:absolute;width:75%;height:85%;border-radius:50%;background:radial-gradient(closest-side,color-mix(in srgb,var(--lp-wc) 70%,transparent),transparent);opacity:.75;will-change:transform;animation:lp-drift 40s ease-in-out infinite alternate}
+.lp-wash i:nth-child(1){--lp-wc:var(--lp-w1);left:-15%;top:-20%}
+.lp-wash i:nth-child(2){--lp-wc:var(--lp-w2);right:-20%;top:15%;animation-duration:48s;animation-delay:-14s}
+.lp-wash i:nth-child(3){--lp-wc:var(--lp-w3);left:10%;bottom:-35%;animation-duration:56s;animation-delay:-27s}
+@keyframes lp-drift{0%{transform:translate(0,0) scale(1)}50%{transform:translate(14%,9%) scale(1.18)}100%{transform:translate(-9%,13%) scale(.94)}}
+.lp-root.lp-mo .lp-wash i{animation:none}
 .lp-root.lp-nogap .lp-line.lp-void{display:block}
 .lp-gap i{display:block;width:.42em;height:.42em;border-radius:50%;background:color-mix(in srgb,var(--lp-lit) calc(38% + 62% * var(--lp-f,1)),transparent)}
 .lp-gap.lp-on{transform:scale(calc(1 + .22 * clamp(0, calc(var(--lp-gp,0) * 14 - 13), 1)));transform-origin:var(--lp-align,left) center}
@@ -7666,7 +7695,7 @@ button.lp-set-pname{padding:0;background:none;border:0;text-align:left;line-heig
 .lp-set-lkt{display:flex;align-items:center;height:52px;padding:0 10px;box-sizing:border-box;font-size:14.5px;white-space:nowrap;overflow:hidden;justify-content:var(--lp-just,flex-start)}
 .lp-set-lkt[style*="--lp-align: center"],.lp-set-lkt[style*="--lp-align:center"]{justify-content:center}
 .lp-set-lkt .lp-line{padding:0}
-.lp-set-sws{display:flex;flex-wrap:wrap;gap:7px;justify-content:flex-end;max-width:260px}
+.lp-set-sws{display:flex;flex-wrap:wrap;gap:7px;justify-content:flex-end;max-width:300px}
 .lp-set-sw{width:24px;height:24px;padding:0;border-radius:50%;border:2px solid transparent;background:var(--lp-swc);box-shadow:inset 0 0 0 1px rgba(0,0,0,.25);cursor:pointer;outline-offset:2px}
 .lp-set-sw:hover{transform:scale(1.1)}
 .lp-set-sw.lp-on{border-color:var(--lp-t);box-shadow:0 0 0 2px var(--lp-acc)}

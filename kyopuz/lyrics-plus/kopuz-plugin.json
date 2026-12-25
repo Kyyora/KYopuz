@@ -95,6 +95,13 @@
       "label": "Colour of sung words",
       "description": "The colour words take as they are sung. white keeps the lyrics' own colour; accent is the app's accent colour."
     },
+    "backdrop": {
+      "type": "select",
+      "default": "app",
+      "options": ["app", "colours"],
+      "label": "Background",
+      "description": "What is behind the lyrics. app: the app's own background. colours: slow moving colours from the song's cover; they stand still when Motion is off."
+    },
     "glow": {
       "type": "number",
       "default": 0,

@@ -10,6 +10,8 @@ copies its code, and nothing may use its servers: they only allow their own app.
   in Settings › Appearance. Change any setting afterwards and the look turns "Custom".
 - **Colour and glow of the sung words** (Appearance › Colour), or the main colour of the song's cover. For that the
   helper hands Lyrics+ the cover (`kopuz.library.artwork`), which the next ideas can use too.
+- **Moving colours behind the lyrics**, from the cover (Appearance › Colour › Background). Off unless chosen; only
+  transforms move, and they stand still when Motion is off.
 - **Three new letter effects**: Pop, Jelly, Neon.
 - **Words light up in songs only timed by line**: the words get a guessed pace by their syllables. It can be turned
   off in Appearance › Karaoke. The source line at the bottom says "words guessed".
@@ -31,7 +33,6 @@ copies its code, and nothing may use its servers: they only allow their own app.
 | Idea | From | Notes |
 |---|---|---|
 | **Share a line as a picture**: the line, the cover and the song name, copied or saved as an image | ivLyrics | A canvas in Lyrics+ with `kopuz.library.artwork`; saving the picture needs a small helper call (no clipboard for pictures in the page) |
-| **Moving background** of slow colours from the cover behind the lyrics | ivLyrics | `kopuz.library.artwork` is there now; a canvas, drawn about 30 times a second at most |
 | Furigana: small readings above Japanese kanji | ivLyrics | The AI providers can write them; drawn as ruby text |
 | A first-start guide: language, look, translation | ivLyrics | Three steps over the settings window |
 | Song notes: what the song is about, from the AI provider | ivLyrics | One more AI request, shown in a side panel |
