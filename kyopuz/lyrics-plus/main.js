@@ -5821,12 +5821,13 @@ export default async function activate(kopuz) {
     ui.sync = railBtn('sync', 'fa-clock-rotate-left', 'Adjust Sync', 'Adjust Sync: lyric offset for this track');
     ui.size = railBtn('size', 'fa-text-height', 'Text Size', 'Text size: smaller or larger lyrics');
     ui.trackBtn = railBtn('track', 'fa-music', 'Current Track', 'Current Track: source, background and search');
+    ui.freqBtn = railAct('fa-wave-square', 'Frequencies', 'Frequencies: which sounds stick out (F)', () => toggleFreq());
     ui.settingsBtn = railAct('fa-sliders', 'Settings', 'Lyrics+ settings', () => openSettings());
     ui.fsBtn = railAct('fa-expand', 'Fullscreen', 'Fullscreen', () => { toggleKopuzFullscreen(); }, ui.fsIcon);
     ui.rail = h('div', { class: 'lp-rail', role: 'toolbar', 'aria-label': 'Lyrics+ controls', 'aria-orientation': 'vertical' },
       ui.synced, ui.convert, ui.sync, ui.size,
       h('div', { class: 'lp-rdiv' }),
-      ui.trackBtn,
+      ui.trackBtn, ui.freqBtn,
       h('div', { class: 'lp-rdiv' }),
       ui.settingsBtn, ui.fsBtn);
     ui.stage = h('div', { class: 'lp-stage' });
@@ -5846,6 +5847,7 @@ export default async function activate(kopuz) {
       ui.srcLine,
       ui.fileIn,
       ui.stage,
+      buildFreq(),
       h('div', { class: 'lp-bar', 'aria-hidden': 'true' }, ui.barThumb, ui.barNow),
       ui.now,
       ui.rail);
@@ -5932,6 +5934,11 @@ export default async function activate(kopuz) {
     // Scroll keys, only while the view has focus (clicking a line focuses the root). Space is left to
     // Kopuz until the user is browsing, so it still pauses.
     kopuz.dom.on(root, 'keydown', (e) => {
+      if (open && !editingNow() && !e.ctrlKey && !e.altKey && !e.metaKey && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName || '')) {
+        if (e.key === 'f' || e.key === 'F' || (e.key === 'Escape' && freqOpen && !browse)) {
+          e.preventDefault(); e.stopPropagation(); toggleFreq(e.key === 'Escape' ? false : undefined); return;
+        }
+      }
       if (!open || !vs || vs.plain || editingNow()) return;
       const page = ui.stage.clientHeight * 0.8;
       let dy = null;
@@ -7190,6 +7197,252 @@ export default async function activate(kopuz) {
     }
   }
 
+  // ---- Frequency view ----------------------------------------------------------
+  // A small panel over the bottom of the lyrics (F, or Frequencies on the side), for finding the sounds that stick
+  // out: the helper sends 120 bands of a twelfth of an octave in dB (pink noise is flat). Drawn: the song's average,
+  // the sound now, and the peaks held for a moment. "Spots" are frequencies that keep jumping above both their
+  // neighbours and their own average, as harsh S and T sounds or a ringing note do; the three that do it most
+  // in this song are named, to cut in an equalizer outside. Nothing runs while it is closed.
+
+  const FQ = 120;
+  const FQ_TOP = -12;
+  const FQ_BOT = -96;
+  const fqHz = (k) => 20 * Math.pow(2, k / 12);
+  const fqLabel = (hz) => hz < 1000 ? `${Math.round(hz)} Hz` : `${(hz / 1000).toFixed(hz < 9950 ? 1 : 0)} kHz`;
+  const fqName = (hz) => hz < 250 ? 'Boom' : hz < 800 ? 'Mud' : hz < 2000 ? 'Honk' : hz < 5000 ? 'Harsh' : hz < 10000 ? 'S and T' : 'Fizz';
+  let freqOpen = false;
+  let freqOn = false;
+  let freqHold = false;
+  let freqColor = '';
+  let freqGot = 0;          // when fine bands last came
+  let freqHover = -1;
+  const fq = {
+    live: new Float32Array(FQ).fill(FQ_BOT), peak: new Float32Array(FQ).fill(FQ_BOT), peakAt: new Float64Array(FQ),
+    avgP: new Float64Array(FQ), avgN: 0, score: new Float32Array(FQ), spots: [], frames: 0,
+  };
+  const freqWanted = () => freqOpen && open && !!root && !root.hidden && LP.clock.playing && !document.hidden && !!kopuz.audio;
+
+  function freqReset() {
+    fq.live.fill(FQ_BOT); fq.peak.fill(FQ_BOT); fq.avgP.fill(0); fq.score.fill(0);
+    fq.avgN = 0; fq.spots = []; fq.frames = 0;
+    if (ui.freqHot) paintSpots();
+    if (freqOpen) drawFreq();
+  }
+
+  function toggleFreq(on) {
+    freqOpen = on === undefined ? !freqOpen : !!on;
+    if (!ui.freq) return;
+    ui.freq.hidden = !freqOpen;
+    ui.freqBtn && ui.freqBtn.classList.toggle('lp-on', freqOpen);
+    if (freqOpen) { freqGot = 0; drawFreq(); }
+    syncViz();
+  }
+
+  /** The canvas's size in device pixels, measured only when it changes. */
+  const canvasSizes = new WeakMap();
+  function canvasSize(cv) {
+    let sz = canvasSizes.get(cv);
+    if (!sz) {
+      sz = { w: 0, h: 0 };
+      canvasSizes.set(cv, sz);
+      const fit = () => {
+        const dpr = window.devicePixelRatio || 1;
+        sz.w = Math.round(cv.clientWidth * dpr); sz.h = Math.round(cv.clientHeight * dpr);
+        if (cv.width !== sz.w || cv.height !== sz.h) { cv.width = sz.w; cv.height = sz.h; }
+      };
+      fit();
+      if (typeof ResizeObserver === 'function') {
+        const ro = new ResizeObserver(() => { fit(); if (cv === ui.freqCv && freqOpen) drawFreq(); });
+        ro.observe(cv);
+        kopuz.onDispose(() => ro.disconnect());
+      }
+    }
+    return [sz.w, sz.h];
+  }
+
+  function buildFreq() {
+    ui.freqHot = h('div', { class: 'lp-fq-hot', 'aria-live': 'polite' });
+    ui.freqRead = h('span', { class: 'lp-fq-read' });
+    ui.freqNote = h('div', { class: 'lp-fq-note' });
+    const btn = (icon, title, fn) => h('button', { type: 'button', class: 'lp-fq-b', title, 'aria-label': title, onclick: (e) => { e.stopPropagation(); fn(); } }, h('i', { class: `fa-solid ${icon}` }));
+    ui.freqHoldBtn = btn('fa-pause', 'Hold the picture', () => {
+      freqHold = !freqHold;
+      ui.freqHoldBtn.classList.toggle('lp-on', freqHold);
+      ui.freqHoldBtn.title = freqHold ? 'Go on' : 'Hold the picture';
+      ui.freqHoldBtn.firstChild.className = `fa-solid ${freqHold ? 'fa-play' : 'fa-pause'}`;
+    });
+    ui.freqCv = h('canvas', { class: 'lp-fq-cv', 'aria-hidden': 'true' });
+    kopuz.dom.on(ui.freqCv, 'pointermove', (e) => {
+      const r = ui.freqCv.getBoundingClientRect();
+      freqHover = r.width ? clamp(Math.round((e.clientX - r.left) / r.width * (FQ - 1)), 0, FQ - 1) : -1;
+      paintRead();
+      if (freqHold || !freqOn) drawFreq();
+    });
+    kopuz.dom.on(ui.freqCv, 'pointerleave', () => { freqHover = -1; paintRead(); if (freqHold || !freqOn) drawFreq(); });
+    ui.freq = h('div', { class: 'lp-fq', hidden: true, role: 'dialog', 'aria-label': 'Frequencies', onclick: (e) => e.stopPropagation() },
+      h('div', { class: 'lp-fq-top' },
+        h('span', { class: 'lp-fq-t' }, 'Frequencies'),
+        ui.freqHot,
+        h('span', { class: 'lp-fq-sp' }),
+        ui.freqRead,
+        ui.freqHoldBtn,
+        btn('fa-rotate-left', 'Start over for this song', () => freqReset()),
+        btn('fa-xmark', 'Close (F)', () => toggleFreq(false))),
+      ui.freqCv,
+      ui.freqNote);
+    return ui.freq;
+  }
+
+  /** What the panel says when there is nothing to draw. */
+  function paintFreqState() {
+    let note = '';
+    if (freqOpen) {
+      if (!kopuz.audio) note = 'This needs the KYopuz app.';
+      else if (!LP.clock.playing) note = freqGot ? '' : 'Play a song to see it.';
+    }
+    ui.freqNote.textContent = note;
+    ui.freqNote.hidden = !note;
+  }
+
+  function freqLook(f) {
+    const now = performance.now();
+    freqGot = now;
+    if (!ui.freqNote.hidden) paintFreqState();
+    if (freqHold) return;
+    let loud = FQ_BOT;
+    for (let k = 0; k < FQ; k++) {
+      const raw = Number(f[k]);
+      const v = Number.isFinite(raw) ? Math.max(FQ_BOT - 24, raw) : FQ_BOT - 24;
+      if (v > loud) loud = v;
+      fq.live[k] += (v - fq.live[k]) * (v > fq.live[k] ? 0.6 : 0.25);
+      if (v >= fq.peak[k]) { fq.peak[k] = v; fq.peakAt[k] = now; } else if (now - fq.peakAt[k] > 900) fq.peak[k] = Math.max(v, fq.peak[k] - 0.6);
+    }
+    if (loud > -80) {
+      // The average over about the last half minute, in power.
+      const a = 1 / Math.min(++fq.avgN, 900);
+      for (let k = 0; k < FQ; k++) fq.avgP[k] += (Math.pow(10, (Number(f[k]) || FQ_BOT) / 10) - fq.avgP[k]) * a;
+      if (fq.avgN > 30) {
+        // A spot: a local top that stands above its neighbours (a third of an octave each side, the closest
+        // left out) and above its own average. What it scores fades over about twenty seconds.
+        for (let k = 3; k < FQ - 3; k++) {
+          const v = Number(f[k]);
+          if (!(v > -66) || v < f[k - 1] || v < f[k + 1]) continue;
+          let sum = 0; let n = 0;
+          for (let j = Math.max(0, k - 5); j <= Math.min(FQ - 1, k + 5); j++) if (Math.abs(j - k) > 1) { sum += Number(f[j]) || FQ_BOT; n++; }
+          const above = v - sum / n;
+          const jump = v - 10 * Math.log10(fq.avgP[k] + 1e-14);
+          if (above > 4 && jump > 3) fq.score[k] += Math.min(12, above - 4 + jump - 3);
+        }
+      }
+    }
+    for (let k = 0; k < FQ; k++) fq.score[k] *= 0.9988;
+    if (++fq.frames % 15 === 0) pickSpots();
+    drawFreq();
+    if (freqHover >= 0) paintRead();
+  }
+
+  function pickSpots() {
+    const order = [...fq.score.keys()].filter((k) => fq.score[k] > 40).sort((a, b) => fq.score[b] - fq.score[a]);
+    const spots = [];
+    for (const k of order) {
+      if (spots.some((s) => Math.abs(s - k) < 4)) continue;
+      spots.push(k);
+      if (spots.length === 3) break;
+    }
+    const key = spots.join(',');
+    if (key === fq.spots.join(',')) return;
+    fq.spots = spots;
+    paintSpots();
+  }
+
+  function paintSpots() {
+    const top = fq.spots.length ? fq.score[fq.spots[0]] : 1;
+    ui.freqHot.replaceChildren(...fq.spots.map((k) => {
+      const hz = fqHz(k);
+      const chip = h('span', { class: 'lp-fq-chip', title: `${fqLabel(hz)} keeps sticking out in this song` },
+        h('b', null, fqLabel(hz)), h('span', null, fqName(hz)),
+        h('i', { style: `--k:${clamp(fq.score[k] / top, 0.25, 1).toFixed(2)}` }));
+      kopuz.dom.on(chip, 'pointerenter', () => { freqHover = k; paintRead(); drawFreq(); });
+      kopuz.dom.on(chip, 'pointerleave', () => { freqHover = -1; paintRead(); drawFreq(); });
+      return chip;
+    }));
+    if (!fq.spots.length && freqOpen && fq.avgN > 300) ui.freqHot.appendChild(h('span', { class: 'lp-fq-calm' }, 'Nothing sticks out'));
+  }
+
+  function paintRead() {
+    if (freqHover < 0) { ui.freqRead.textContent = ''; return; }
+    const k = freqHover;
+    const avg = fq.avgN ? 10 * Math.log10(fq.avgP[k] + 1e-14) : NaN;
+    const db = (v) => `${Math.round(v)} dB`.replace('-', '\u2212');
+    ui.freqRead.textContent = `${fqLabel(fqHz(k))} \u00b7 ${fq.live[k] > FQ_BOT ? db(fq.live[k]) : '\u2013'} now`
+      + (Number.isFinite(avg) && avg > FQ_BOT ? ` \u00b7 ${db(avg)} on average` : '');
+  }
+
+  function drawFreq() {
+    const cv = ui.freqCv;
+    if (!cv || !freqOpen) return;
+    const [w, hh] = canvasSize(cv);
+    if (!w || !hh) return;
+    const g = cv.getContext('2d');
+    const dpr = window.devicePixelRatio || 1;
+    if (!freqColor) {
+      const cs = getComputedStyle(root);
+      freqColor = cs.getPropertyValue('--lp-sung').trim() || '#fff';
+    }
+    const padB = 16 * dpr;
+    const ph = hh - padB;
+    const X = (k) => k / (FQ - 1) * w;
+    const Y = (db) => clamp((FQ_TOP - db) / (FQ_TOP - FQ_BOT), 0, 1) * ph;
+    g.clearRect(0, 0, w, hh);
+    // The S and T zone, barely there.
+    const kOf = (hz) => 12 * Math.log2(hz / 20);
+    g.fillStyle = 'rgba(255,140,110,.05)';
+    g.fillRect(X(kOf(5000)), 0, X(kOf(10000)) - X(kOf(5000)), ph);
+    // Grid.
+    g.font = `${10 * dpr}px system-ui, sans-serif`;
+    g.textBaseline = 'alphabetic';
+    for (const hz of [50, 100, 200, 500, 1000, 2000, 5000, 10000]) {
+      const x = Math.round(X(kOf(hz))) + 0.5;
+      g.fillStyle = /^(100|1000|10000)$/.test(String(hz)) ? 'rgba(255,255,255,.10)' : 'rgba(255,255,255,.05)';
+      g.fillRect(x, 0, dpr, ph);
+      g.fillStyle = 'rgba(255,255,255,.38)';
+      const t = hz < 1000 ? String(hz) : `${hz / 1000}k`;
+      g.fillText(t, x - g.measureText(t).width / 2, hh - 3 * dpr);
+    }
+    for (let db = -24; db > FQ_BOT; db -= 24) {
+      g.fillStyle = 'rgba(255,255,255,.05)';
+      g.fillRect(0, Math.round(Y(db)), w, dpr);
+    }
+    const path = (arr, close) => {
+      g.beginPath();
+      if (close) g.moveTo(0, ph);
+      for (let k = 0; k < FQ; k++) { const x = X(k); const y = Y(arr[k]); if (k || close) g.lineTo(x, y); else g.moveTo(x, y); }
+      if (close) { g.lineTo(w, ph); g.closePath(); }
+    };
+    // The song's average: a soft shape behind.
+    if (fq.avgN) {
+      const avg = Array.from(fq.avgP, (p) => 10 * Math.log10(p + 1e-14));
+      g.globalAlpha = 0.12; g.fillStyle = freqColor; path(avg, true); g.fill();
+      g.globalAlpha = 0.35; g.strokeStyle = freqColor; g.lineWidth = dpr; path(avg, false); g.stroke();
+    }
+    // Now: a line with a fade under it.
+    const grad = g.createLinearGradient(0, 0, 0, ph);
+    grad.addColorStop(0, freqColor); grad.addColorStop(1, 'transparent');
+    g.globalAlpha = 0.22; g.fillStyle = grad; path(fq.live, true); g.fill();
+    g.globalAlpha = 0.95; g.strokeStyle = freqColor; g.lineWidth = 1.5 * dpr; g.lineJoin = 'round'; path(fq.live, false); g.stroke();
+    // Peaks held for a moment.
+    g.globalAlpha = 0.45; g.lineWidth = dpr; g.setLineDash([2 * dpr, 3 * dpr]); path(fq.peak, false); g.stroke(); g.setLineDash([]);
+    g.globalAlpha = 1;
+    // Spots, and the frequency under the pointer.
+    const mark = (k, colour, a) => {
+      const x = Math.round(X(k)) + 0.5;
+      g.globalAlpha = a; g.fillStyle = colour; g.fillRect(x - dpr / 2, 0, dpr, ph);
+      g.globalAlpha = 1; g.beginPath(); g.arc(x, Y(Math.max(fq.live[k], fq.peak[k])), 3 * dpr, 0, Math.PI * 2); g.fill();
+    };
+    for (const k of fq.spots) mark(k, '#ff8a6b', 0.35);
+    if (freqHover >= 0) mark(freqHover, '#fff', 0.5);
+  }
+
   // ---- Sound visualizer --------------------------------------------------------
   // The helper listens to what Windows plays only while the view is on screen, the song plays, motion is on and
   // the setting asks for it (kopuz.audio.listen); the levels come as events, about 30 a second, and each one is
@@ -7206,13 +7459,23 @@ export default async function activate(kopuz) {
 
   function syncViz() {
     const want = vizWanted();
+    const fq = freqWanted();
     root && root.classList.toggle('lp-vizbars', want && /bars|both/.test(vizMode()));
     if (want) vizColor = '';   // the colour is read again: the setting may have changed it
-    if (want === vizOn) return;
+    if (fq) freqColor = '';
+    if (ui.freq) paintFreqState();
+    if (want === vizOn && fq === freqOn) return;
+    const wasViz = vizOn;
     vizOn = want;
-    if (want && !vizSub) vizSub = kopuz.audio.onLevels(drawLevels);
-    kopuz.audio && kopuz.audio.listen(want).catch((e) => warnOnce('audio', e));
-    if (!want) drawLevels({ b: [], low: 0 });
+    freqOn = fq;
+    if ((want || fq) && !vizSub) vizSub = kopuz.audio.onLevels(onLevels);
+    kopuz.audio && kopuz.audio.listen(want || fq, { detail: fq }).catch((e) => warnOnce('audio', e));
+    if (!want && wasViz) drawLevels({ b: [], low: 0 });
+  }
+
+  function onLevels(lv) {
+    if (vizOn) drawLevels(lv);
+    if (freqOn && lv && Array.isArray(lv.f)) freqLook(lv.f);
   }
 
   function drawLevels(lv) {
@@ -7229,11 +7492,8 @@ export default async function activate(kopuz) {
     if (ui.wash) { if (beat) ui.wash.style.setProperty('--lp-beat', String(beat)); else ui.wash.style.removeProperty('--lp-beat'); }
     const cv = ui.viz;
     if (!vizOn || !/bars|both/.test(mode)) { if (cv.width) { cv.width = 0; cv.height = 0; } return; }
-    const dpr = window.devicePixelRatio || 1;
-    const w = Math.round(cv.clientWidth * dpr);
-    const hh = Math.round(cv.clientHeight * dpr);
+    const [w, hh] = canvasSize(cv);
     if (!w || !hh) return;
-    if (cv.width !== w || cv.height !== hh) { cv.width = w; cv.height = hh; }
     const g = cv.getContext('2d');
     g.clearRect(0, 0, w, hh);
     if (!bands.length) return;
@@ -7294,6 +7554,7 @@ export default async function activate(kopuz) {
     if (editingNow()) closeEditor(true);   // a track change leaves the editor and saves first
     track = tr;
     loadCoverTint(tr);
+    freqReset();
     if (open) loadCurrent();
     if (stripDispose) stripLoad();
     preloadNextTrack();
@@ -7528,6 +7789,26 @@ const LP_CSS = `
 .lp-wash{scale:calc(1 + .16 * var(--lp-beat,0));transition:scale .12s ease-out}
 .lp-viz{position:absolute;left:0;right:0;bottom:0;z-index:0;width:100%;height:16%;max-height:120px;pointer-events:none;display:none;-webkit-mask-image:linear-gradient(90deg,transparent,#000 18%,#000 82%,transparent);mask-image:linear-gradient(90deg,transparent,#000 18%,#000 82%,transparent)}
 .lp-root.lp-vizbars .lp-viz{display:block}
+.lp-fq{position:absolute;left:max(16px,calc((100% - var(--lp-w,82%)) * .5));right:max(56px,calc((100% - var(--lp-w,82%)) * .5));bottom:18px;z-index:6;height:min(190px,34%);min-height:130px;display:flex;flex-direction:column;gap:6px;padding:10px 12px 8px;border-radius:14px;background:rgba(12,12,16,.62);border:1px solid rgba(255,255,255,.08);box-shadow:0 12px 40px rgba(0,0,0,.35);-webkit-backdrop-filter:blur(18px) saturate(1.2);backdrop-filter:blur(18px) saturate(1.2);color:#fff;font-family:system-ui,sans-serif;animation:lp-fq-in .22s ease-out}
+.lp-fq[hidden]{display:none}
+@keyframes lp-fq-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.lp-root.lp-mo .lp-fq{animation:none}
+.lp-fq-top{display:flex;align-items:center;gap:8px;min-height:24px;font-size:12px}
+.lp-fq-t{font-weight:700;letter-spacing:.02em;opacity:.75}
+.lp-fq-hot{display:flex;gap:6px;min-width:0;overflow:hidden}
+.lp-fq-chip{position:relative;display:inline-flex;align-items:baseline;gap:5px;padding:3px 9px 4px;border-radius:999px;background:rgba(255,138,107,.14);color:#ffb59f;white-space:nowrap;overflow:hidden;cursor:default}
+.lp-fq-chip b{font-weight:700;color:#ffd2c4}
+.lp-fq-chip span{opacity:.8}
+.lp-fq-chip i{position:absolute;left:0;bottom:0;height:2px;width:calc(var(--k,1) * 100%);background:#ff8a6b;border-radius:2px}
+.lp-fq-calm{opacity:.5}
+.lp-fq-sp{flex:1 1 auto}
+.lp-fq-read{opacity:.7;font-variant-numeric:tabular-nums;white-space:nowrap}
+.lp-fq-b{width:24px;height:24px;border:0;border-radius:7px;background:transparent;color:inherit;opacity:.55;cursor:pointer;display:grid;place-items:center;font-size:11px}
+.lp-fq-b:hover,.lp-fq-b:focus-visible{opacity:1;background:rgba(255,255,255,.1)}
+.lp-fq-b.lp-on{opacity:1;color:#ffb59f}
+.lp-fq-cv{flex:1 1 auto;min-height:0;width:100%;cursor:crosshair}
+.lp-fq-note{position:absolute;inset:34px 0 0;display:grid;place-items:center;font-size:13px;opacity:.6;pointer-events:none}
+.lp-fq-note[hidden]{display:none}
 .lp-root.lp-nogap .lp-line.lp-void{display:block}
 .lp-gap i{display:block;width:.42em;height:.42em;border-radius:50%;background:color-mix(in srgb,var(--lp-lit) calc(38% + 62% * var(--lp-f,1)),transparent)}
 .lp-gap.lp-on{transform:scale(calc(1 + .22 * clamp(0, calc(var(--lp-gp,0) * 14 - 13), 1)));transform-origin:var(--lp-align,left) center}

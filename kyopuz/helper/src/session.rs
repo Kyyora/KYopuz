@@ -172,6 +172,8 @@ struct Inner {
     errors: HashMap<String, (usize, String)>,
     /// Plugins listening to the sound (`audio.listen`), and the listening thread while there are any.
     listeners: HashSet<String>,
+    /// The plugins among them that want the fine bands.
+    detailers: HashSet<String>,
     audio: Option<crate::audio::Listener>,
 }
 
@@ -275,6 +277,7 @@ impl Session {
                 contexts: HashSet::new(),
                 errors: HashMap::new(),
                 listeners: HashSet::new(),
+                detailers: HashSet::new(),
                 audio: None,
             })),
             fp: Arc::default(),
@@ -397,12 +400,18 @@ impl Session {
     }
 
     /// Start or stop one plugin's listening; the thread runs while any plugin listens.
-    fn audio_listen(&self, id: &str, on: bool) {
+    /// `detail`: the fine bands of the frequency view come along, while any plugin asks for them.
+    fn audio_listen(&self, id: &str, on: bool, detail: bool) {
         let mut g = self.inner.lock().unwrap();
         if on {
             g.listeners.insert(id.to_string());
         } else {
             g.listeners.remove(id);
+        }
+        if on && detail {
+            g.detailers.insert(id.to_string());
+        } else {
+            g.detailers.remove(id);
         }
         if g.listeners.is_empty() {
             g.audio = None;
@@ -412,11 +421,18 @@ impl Session {
             let who = id.to_string();
             g.audio = Some(crate::audio::listen(
                 move |lv| {
-                    let levels = json!({ "b": lv.bands.to_vec(), "low": lv.low });
+                    let mut levels = json!({ "b": lv.bands.to_vec(), "low": lv.low });
+                    if let Some(f) = &lv.fine {
+                        levels["f"] = json!(f);
+                    }
                     send.forward(json!({ "audioLevels": levels }));
                 },
                 move |e| fail.log(&who, "warn", &format!("sound visualizer: {e}")),
             ));
+        }
+        let detail = !g.detailers.is_empty();
+        if let Some(a) = &g.audio {
+            a.set_detail(detail);
         }
     }
 
@@ -680,7 +696,11 @@ impl Session {
             // `audioLevels` event, to the plugins that subscribed to it.
             "audio.listen" => {
                 need("player.read")?;
-                self.audio_listen(id, params["on"].as_bool().unwrap_or(false));
+                self.audio_listen(
+                    id,
+                    params["on"].as_bool().unwrap_or(false),
+                    params["detail"].as_bool().unwrap_or(false),
+                );
                 Ok(Value::Null)
             }
             // The plugin's own file locations, for "copy path" buttons. No permission:
@@ -888,7 +908,7 @@ impl Session {
                 self.sync_wanted_events(&g);
             }
             if let Some(id) = &id {
-                self.audio_listen(id, false);
+                self.audio_listen(id, false, false);
             }
             if let Some(id) = &id {
                 // Release the database (and its -wal/-shm) before anything may remove it.

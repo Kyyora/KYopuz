@@ -424,7 +424,7 @@
       // What Windows plays, for a sound visualizer: listen(true) starts it (needs player.read), listen(false)
       // stops it; onLevels gets { b: 24 bands 0 to 1, low: the lows } about 30 times a second meanwhile.
       audio: {
-        listen: (on) => call(rec, 'audio.listen', { on: !!on }),
+        listen: (on, opts) => call(rec, 'audio.listen', { on: !!on, detail: !!(on && opts && opts.detail) }),
         onLevels: (fn) => on('audioLevels', fn),
       },
       config: {

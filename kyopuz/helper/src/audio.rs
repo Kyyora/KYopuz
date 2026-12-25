@@ -4,6 +4,10 @@
 //! (`audio.listen`). About thirty times a second it hands over 24 bands from low to high, each 0 to 1, and
 //! the loudness of the lows. The whole mix is heard, other programs included: listening to Kopuz alone
 //! needs Windows 11 (process loopback). When nothing plays, Windows sends nothing and the bands fall to 0.
+//!
+//! With `detail` on (the frequency view of Lyrics+) each look also carries 120 bands of a twelfth of an octave
+//! from 20 Hz to 20 kHz, in dB below full scale, from a longer window. Their energy is summed per band, so
+//! pink noise is flat and a full-scale sine reads 0 dB. Off, that work is not done at all.
 
 use std::{
     collections::VecDeque,
@@ -19,6 +23,10 @@ use anyhow::{Result, anyhow};
 
 pub const BANDS: usize = 24;
 const N: usize = 1024; // samples per look: about 21 ms at 48 kHz
+pub const FINE: usize = 120; // twelfths of an octave from 20 Hz
+const FINE_N: usize = 4096; // about 85 ms at 48 kHz: 11.7 Hz a bin
+const FINE_LOW_HZ: f32 = 20.0;
+const FINE_FLOOR_DB: f32 = -120.0;
 const STEP: Duration = Duration::from_millis(33);
 const LOW_HZ: f32 = 40.0;
 const HIGH_HZ: f32 = 16_000.0;
@@ -30,11 +38,21 @@ const TOP_DB: f32 = -12.0;
 pub struct Levels {
     pub bands: [f32; BANDS],
     pub low: f32,
+    /// The fine bands in dB, only while someone asked for detail.
+    pub fine: Option<Vec<f32>>,
 }
 
 /// The listening thread; dropped, it stops.
 pub struct Listener {
     stop: Arc<AtomicBool>,
+    detail: Arc<AtomicBool>,
+}
+
+impl Listener {
+    /// Whether the looks carry the fine bands too.
+    pub fn set_detail(&self, on: bool) {
+        self.detail.store(on, Ordering::Relaxed);
+    }
 }
 
 impl Drop for Listener {
@@ -50,22 +68,24 @@ pub fn listen(
     fail: impl FnOnce(String) + Send + 'static,
 ) -> Listener {
     let stop = Arc::new(AtomicBool::new(false));
-    let flag = Arc::clone(&stop);
+    let detail = Arc::new(AtomicBool::new(false));
+    let (flag, fine) = (Arc::clone(&stop), Arc::clone(&detail));
     let _ = thread::Builder::new()
         .name("KYopuz audio".into())
         .spawn(move || {
-            if let Err(e) = run(&flag, &send) {
+            if let Err(e) = run(&flag, &fine, &send) {
                 fail(format!("{e:#}"));
             }
             send(&Levels {
                 bands: [0.0; BANDS],
                 low: 0.0,
+                fine: None,
             });
         });
-    Listener { stop }
+    Listener { stop, detail }
 }
 
-fn run(stop: &AtomicBool, send: &dyn Fn(&Levels)) -> Result<()> {
+fn run(stop: &AtomicBool, detail: &AtomicBool, send: &dyn Fn(&Levels)) -> Result<()> {
     use wasapi::{AudioClient, Direction, SampleType, StreamMode, WaveFormat};
     let hr = wasapi::initialize_mta();
     if hr.is_err() {
@@ -90,8 +110,9 @@ fn run(stop: &AtomicBool, send: &dyn Fn(&Levels)) -> Result<()> {
     client.start_stream().map_err(|e| anyhow!("start: {e}"))?;
 
     let mut raw: VecDeque<u8> = VecDeque::with_capacity(rate * 8);
-    let mut mono: VecDeque<f32> = VecDeque::with_capacity(N * 2);
+    let mut mono: VecDeque<f32> = VecDeque::with_capacity(FINE_N * 2);
     let mut shaper = Shaper::new(rate as f32);
+    let mut fine: Option<Fine> = None;
     let mut next = Instant::now();
     while !stop.load(Ordering::Relaxed) {
         next += STEP;
@@ -117,15 +138,28 @@ fn run(stop: &AtomicBool, send: &dyn Fn(&Levels)) -> Result<()> {
             let r = f32::from_le_bytes([frame[4], frame[5], frame[6], frame[7]]);
             mono.push_back((l + r) * 0.5);
         }
-        while mono.len() > N {
+        let want = detail.load(Ordering::Relaxed);
+        let keep = if want { FINE_N } else { N };
+        while mono.len() > keep {
             mono.pop_front();
         }
-        let heard = mono.len() == N && !raw.is_empty();
-        let levels = shaper.step(if heard {
-            Some(mono.make_contiguous())
+        let all = mono.make_contiguous();
+        let heard = all.len() >= N && !raw.is_empty();
+        let mut levels = shaper.step(if heard {
+            Some(&all[all.len() - N..])
         } else {
             None
         });
+        if want {
+            let f = fine.get_or_insert_with(|| Fine::new(rate as f32));
+            levels.fine = Some(f.look(if heard && all.len() == FINE_N {
+                Some(all)
+            } else {
+                None
+            }));
+        } else {
+            fine = None;
+        }
         send(&levels);
     }
     let _ = client.stop_stream();
@@ -154,6 +188,7 @@ impl Shaper {
             out: Levels {
                 bands: [0.0; BANDS],
                 low: 0.0,
+                fine: None,
             },
         }
     }
@@ -182,6 +217,70 @@ impl Shaper {
         }
         self.out.low = ((self.out.bands[..4].iter().sum::<f32>() / 4.0) * 100.0).round() / 100.0;
         self.out.clone()
+    }
+}
+
+/// The fine bands: twelfths of an octave in dB, as they are at this moment. Smoothing and holding peaks is
+/// left to whoever draws them.
+struct Fine {
+    window: Vec<f32>,
+    /// Per band: the first and last bin, or the bin position to read between two bins when the band is
+    /// narrower than one bin (the lows).
+    bands: Vec<(usize, usize, f32)>,
+    /// From summed power to power of a full-scale sine, and from one bin's magnitude to the same.
+    power_scale: f32,
+    mag_scale: f32,
+}
+
+impl Fine {
+    fn new(rate: f32) -> Self {
+        let window: Vec<f32> = (0..FINE_N)
+            .map(|i| {
+                0.5 - 0.5 * (2.0 * std::f32::consts::PI * i as f32 / (FINE_N - 1) as f32).cos()
+            })
+            .collect();
+        let sum: f32 = window.iter().sum();
+        let sum2: f32 = window.iter().map(|w| w * w).sum();
+        let per_bin = rate / FINE_N as f32;
+        let bands = (0..FINE)
+            .map(|k| {
+                let centre = FINE_LOW_HZ * 2f32.powf(k as f32 / 12.0);
+                let lo = (centre * 2f32.powf(-1.0 / 24.0) / per_bin).ceil() as usize;
+                let hi = (centre * 2f32.powf(1.0 / 24.0) / per_bin).floor() as usize;
+                let at = (centre / per_bin).min((FINE_N / 2 - 2) as f32);
+                (lo.max(1), hi.min(FINE_N / 2 - 1), at)
+            })
+            .collect();
+        Self {
+            window,
+            bands,
+            power_scale: 4.0 / (FINE_N as f32 * sum2),
+            mag_scale: 2.0 / sum,
+        }
+    }
+
+    fn look(&mut self, samples: Option<&[f32]>) -> Vec<f32> {
+        let Some(s) = samples else {
+            return vec![FINE_FLOOR_DB; FINE];
+        };
+        let mut re: Vec<f32> = s.iter().zip(&self.window).map(|(x, w)| x * w).collect();
+        let mut im = vec![0.0f32; FINE_N];
+        fft(&mut re, &mut im);
+        let power = |i: usize| re[i] * re[i] + im[i] * im[i];
+        self.bands
+            .iter()
+            .map(|&(lo, hi, at)| {
+                let p = if lo <= hi {
+                    (lo..=hi).map(power).sum::<f32>() * self.power_scale
+                } else {
+                    let (i, t) = (at.floor() as usize, at.fract());
+                    let m = power(i).sqrt() * (1.0 - t) + power(i + 1).sqrt() * t;
+                    (m * self.mag_scale).powi(2)
+                };
+                let db = 10.0 * (p + 1e-14).log10();
+                (db.max(FINE_FLOOR_DB) * 2.0).round() / 2.0
+            })
+            .collect()
     }
 }
 
@@ -265,6 +364,31 @@ mod tests {
             "silence: {:?}",
             lv.bands
         );
+    }
+
+    #[test]
+    fn a_full_sine_reads_zero_db_in_its_own_fine_band() {
+        let rate = 48_000.0;
+        let mut f = Fine::new(rate);
+        for hz in [100.0f32, 1000.0, 6300.0] {
+            let tone: Vec<f32> = (0..FINE_N)
+                .map(|i| (2.0 * std::f32::consts::PI * hz * i as f32 / rate).sin())
+                .collect();
+            let db = f.look(Some(&tone));
+            let top = db
+                .iter()
+                .enumerate()
+                .fold((0, f32::MIN), |m, (i, &v)| if v > m.1 { (i, v) } else { m });
+            let centre = FINE_LOW_HZ * 2f32.powf(top.0 as f32 / 12.0);
+            assert!(
+                (centre / hz).log2().abs() < 1.0 / 12.0,
+                "{hz} Hz lit {centre} Hz"
+            );
+            // A tone between two bins reads up to 1.4 dB low in the lows, where a band is narrower than a bin.
+            assert!(top.1.abs() < 2.0, "{hz} Hz reads {} dB", top.1);
+            assert!(db[0] < -50.0, "20 Hz stays low for {hz} Hz: {}", db[0]);
+        }
+        assert!(f.look(None).iter().all(|&d| d == FINE_FLOOR_DB));
     }
 
     /// Listens to the real output for two seconds: `cargo test -- --ignored --nocapture` while music plays.
