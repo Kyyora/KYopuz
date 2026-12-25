@@ -279,6 +279,8 @@ namespace Kopuz.KY.Lyrics
         private bool _dropped;
         private bool _wide;
         private bool _aside;
+        /// <summary>A look at what covers the page is on its way: the layout passes of one frame share it.</summary>
+        private bool _asideQueued;
         private bool _placing;
         private string _shown = "";
 
@@ -350,7 +352,12 @@ namespace Kopuz.KY.Lyrics
             _again = Timer(TimeSpan.FromMilliseconds(200), StepAside);
             _handle = WinRT.Interop.WindowNative.GetWindowHandle(window);
             _seen = Timer(TimeSpan.FromMilliseconds(400), Seen);
-            root.LayoutUpdated += (_, _) => Guard("cover", StepAside);
+            root.LayoutUpdated += (_, _) =>
+            {
+                if (_asideQueued) return;
+                _asideQueued = true;
+                window.DispatcherQueue.TryEnqueue(() => { _asideQueued = false; Guard("cover", StepAside); });
+            };
             root.SizeChanged += (_, _) => window.DispatcherQueue.TryEnqueue(() => Guard("room", Room));
             Reach.Listen(_session, "ConfigChanged", () => window.DispatcherQueue.TryEnqueue(() => Guard("theme", Paint)));
             root.ActualThemeChanged += (_, _) => window.DispatcherQueue.TryEnqueue(() => Guard("theme", Paint));
@@ -733,6 +740,8 @@ namespace Kopuz.KY.Lyrics
                     _ = core.ExecuteScriptAsync(behind ? "ky.behind(true)" : "ky.behind(false)");
                 }
             }
+            // Already covered: a look a second is enough to see it come back, and spares walking every window 2.5 times a second.
+            _seen.Interval = TimeSpan.FromMilliseconds(_behind ? 1000 : 400);
             if (open) _seen.Start();
         }
 

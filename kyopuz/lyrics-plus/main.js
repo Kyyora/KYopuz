@@ -7253,7 +7253,8 @@ export default async function activate(kopuz) {
     live: new Float32Array(FQ).fill(FQ_BOT), peak: new Float32Array(FQ).fill(FQ_BOT), peakAt: new Float64Array(FQ),
     avgP: new Float64Array(FQ), avgN: 0, score: new Float32Array(FQ), spots: [], frames: 0,
   };
-  const freqWanted = () => freqOpen && open && !!root && !root.hidden && LP.clock.playing && !document.hidden && !!kopuz.audio;
+  const freqWanted = () => freqOpen && open && !!root && !root.hidden && LP.clock.playing && !document.hidden
+    && !document.documentElement.classList.contains('ky-behind') && !!kopuz.audio;
 
   function freqReset() {
     fq.live.fill(FQ_BOT); fq.peak.fill(FQ_BOT); fq.avgP.fill(0); fq.score.fill(0);
@@ -7487,8 +7488,10 @@ export default async function activate(kopuz) {
   let vizColor = '';
   let vizBeatEl = null;
   const vizMode = () => String(kopuz.settings.get('visualizer') || 'off');
+  // Covered by other windows (KYopuz marks the page ky-behind): nobody sees the bars, so nothing is listened to.
+  const coveredNow = () => document.documentElement.classList.contains('ky-behind');
   const vizWanted = () => vizMode() !== 'off' && open && !!root && !root.hidden && LP.clock.playing && !document.hidden
-    && motionMode() !== 'off' && !!kopuz.audio;
+    && !coveredNow() && motionMode() !== 'off' && !!kopuz.audio;
 
   function syncViz() {
     const want = vizWanted();
@@ -7611,6 +7614,13 @@ export default async function activate(kopuz) {
   kopuz.onDispose(LP.clock.onChange(onClock));
   kopuz.onDispose(LP.clock.onChange(() => syncViz()));
   kopuz.dom.on(document, 'visibilitychange', () => syncViz());
+  {
+    // ky-behind comes and goes on the page's root: listening follows it.
+    let covered = false;
+    const mo = new MutationObserver(() => { const c = coveredNow(); if (c !== covered) { covered = c; syncViz(); } });
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+    kopuz.onDispose(() => mo.disconnect());
+  }
   kopuz.onDispose(LP.clock.onChange(stripText));
   kopuz.settings.onChange(afterSettings);
   still.addEventListener('change', applyLook);
@@ -7822,6 +7832,7 @@ const LP_CSS = `
 .lp-wash{scale:calc(1 + .16 * var(--lp-beat,0));transition:scale .12s ease-out}
 .lp-viz{position:absolute;left:0;right:0;bottom:0;z-index:0;width:100%;height:16%;max-height:120px;pointer-events:none;display:none;-webkit-mask-image:linear-gradient(90deg,transparent,#000 18%,#000 82%,transparent);mask-image:linear-gradient(90deg,transparent,#000 18%,#000 82%,transparent)}
 .lp-root.lp-vizbars .lp-viz{display:block}
+.ky-behind .lp-wash i{animation-play-state:paused}
 .lp-fq{position:absolute;left:max(16px,calc((100% - var(--lp-w,82%)) * .5));right:max(56px,calc((100% - var(--lp-w,82%)) * .5));bottom:18px;z-index:6;height:min(190px,34%);min-height:130px;display:flex;flex-direction:column;gap:6px;padding:10px 12px 8px;border-radius:14px;background:rgba(12,12,16,.62);border:1px solid rgba(255,255,255,.08);box-shadow:0 12px 40px rgba(0,0,0,.35);-webkit-backdrop-filter:blur(18px) saturate(1.2);backdrop-filter:blur(18px) saturate(1.2);color:#fff;font-family:system-ui,sans-serif;animation:lp-fq-in .22s ease-out}
 .lp-fq[hidden]{display:none}
 @keyframes lp-fq-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}

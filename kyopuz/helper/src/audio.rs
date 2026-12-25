@@ -113,6 +113,8 @@ fn run(stop: &AtomicBool, detail: &AtomicBool, send: &dyn Fn(&Levels)) -> Result
     let mut mono: VecDeque<f32> = VecDeque::with_capacity(FINE_N * 2);
     let mut shaper = Shaper::new(rate as f32);
     let mut fine: Option<Fine> = None;
+    // A look of silence goes out once: the next ones would only say the same.
+    let mut quiet = false;
     let mut next = Instant::now();
     while !stop.load(Ordering::Relaxed) {
         next += STEP;
@@ -160,6 +162,11 @@ fn run(stop: &AtomicBool, detail: &AtomicBool, send: &dyn Fn(&Levels)) -> Result
         } else {
             fine = None;
         }
+        let silent = levels.bands.iter().all(|&b| b == 0.0) && levels.fine.is_none();
+        if silent && quiet {
+            continue;
+        }
+        quiet = silent;
         send(&levels);
     }
     let _ = client.stop_stream();
@@ -171,6 +178,8 @@ struct Shaper {
     window: Vec<f32>,
     edges: Vec<usize>,
     out: Levels,
+    re: Vec<f32>,
+    im: Vec<f32>,
 }
 
 impl Shaper {
@@ -190,15 +199,20 @@ impl Shaper {
                 low: 0.0,
                 fine: None,
             },
+            re: vec![0.0; N],
+            im: vec![0.0; N],
         }
     }
 
     fn step(&mut self, samples: Option<&[f32]>) -> Levels {
         let mut target = [0.0f32; BANDS];
         if let Some(s) = samples {
-            let mut re: Vec<f32> = s.iter().zip(&self.window).map(|(x, w)| x * w).collect();
-            let mut im = vec![0.0f32; N];
-            fft(&mut re, &mut im);
+            let (re, im) = (&mut self.re, &mut self.im);
+            for ((r, x), w) in re.iter_mut().zip(s).zip(&self.window) {
+                *r = x * w;
+            }
+            im.fill(0.0);
+            fft(re, im);
             for (k, t) in target.iter_mut().enumerate() {
                 let (a, b) = (self.edges[k], self.edges[k + 1].max(self.edges[k] + 1));
                 let peak = (a..b)
@@ -224,6 +238,8 @@ impl Shaper {
 /// left to whoever draws them.
 struct Fine {
     window: Vec<f32>,
+    re: Vec<f32>,
+    im: Vec<f32>,
     /// Per band: the first and last bin, or the bin position to read between two bins when the band is
     /// narrower than one bin (the lows).
     bands: Vec<(usize, usize, f32)>,
@@ -253,6 +269,8 @@ impl Fine {
             .collect();
         Self {
             window,
+            re: vec![0.0; FINE_N],
+            im: vec![0.0; FINE_N],
             bands,
             power_scale: 4.0 / (FINE_N as f32 * sum2),
             mag_scale: 2.0 / sum,
@@ -263,9 +281,12 @@ impl Fine {
         let Some(s) = samples else {
             return vec![FINE_FLOOR_DB; FINE];
         };
-        let mut re: Vec<f32> = s.iter().zip(&self.window).map(|(x, w)| x * w).collect();
-        let mut im = vec![0.0f32; FINE_N];
-        fft(&mut re, &mut im);
+        for ((r, x), w) in self.re.iter_mut().zip(s).zip(&self.window) {
+            *r = x * w;
+        }
+        self.im.fill(0.0);
+        fft(&mut self.re, &mut self.im);
+        let (re, im) = (&self.re, &self.im);
         let power = |i: usize| re[i] * re[i] + im[i] * im[i];
         self.bands
             .iter()

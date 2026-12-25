@@ -27,6 +27,9 @@ internal static class KyCovers
 
     private static string Kept => Path.Combine(App.SettingsPath, "ky-covers");
 
+    /// <summary>For this run: a song's cover, by the daemon's name for it, and where it was sent. Used only inside <see cref="Turn"/>.</summary>
+    private static readonly Dictionary<string, (long Until, string Url)> ByArt = [];
+
     /// <summary>Where anybody finds the cover <paramref name="art"/> names; null when there is none or no site took it.</summary>
     public static async Task<string?> PublicAsync(string art, CancellationToken token)
     {
@@ -34,6 +37,8 @@ internal static class KyCovers
         await Turn.WaitAsync(token);
         try
         {
+            // A cover sent before needs no reading again: the song's own link, while the site still keeps it.
+            if (ByArt.TryGetValue(art, out var sent) && sent.Until > DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 600) return sent.Url;
             using var file = new MemoryStream();
             using (var response = Session.Daemon.Api.GetArtwork(request, cancellationToken: token))
                 while (await response.ResponseStream.MoveNext(token))
@@ -44,7 +49,7 @@ internal static class KyCovers
             if (file.Length == 0) return null;
             var name = Convert.ToHexString(SHA256.HashData(file.GetBuffer().AsSpan(0, (int)file.Length)))[..32].ToLowerInvariant();
             var known = Known();
-            if (known.TryGetValue(name, out var there)) return there.Url;
+            if (known.TryGetValue(name, out var there)) { ByArt[art] = there; return there.Url; }
             var small = await SmallAsync(file, token);
             foreach (var (site, days) in new (Func<string, byte[], CancellationToken, Task<string?>>, double)[] { (TmpfileAsync, 6), (LitterboxAsync, 2.5) })
             {
@@ -52,6 +57,7 @@ internal static class KyCovers
                 {
                     if (await site(name, small, token) is not { } url || !await OpensAsync(url, token)) continue;
                     known[name] = (DateTimeOffset.UtcNow.AddDays(days).ToUnixTimeSeconds(), url);
+                    ByArt[art] = known[name];
                     Keep(known);
                     return url;
                 }

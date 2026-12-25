@@ -75,7 +75,7 @@ public sealed partial class MainWindow
         {
             using var stream = custom is not null
                 ? await FileRandomAccessStream.OpenAsync(custom, Windows.Storage.FileAccessMode.Read)
-                : await OpenCoverAsync(cover!, 1024, token);
+                : await OpenCoverAsync(cover!, BackdropAsk(blur, width, height), token);
             if (stream is { Size: > 0 }) picture = await RenderBackdropAsync(stream, blur, width, height, token);
         }
         catch (Exception error) when (error is Grpc.Core.RpcException or OperationCanceledException or IOException or UnauthorizedAccessException
@@ -87,6 +87,10 @@ public sealed partial class MainWindow
         if (picture is null) _backdropKey = null;
         ShowBackdrop(picture);
     }
+
+    /// <summary>How large a cover to ask for: a blurred one is drawn small (RenderBackdropAsync), so a small one does.</summary>
+    private static int BackdropAsk(int blur, double width, double height) =>
+        blur == 0 ? 1024 : (int)Math.Clamp(Math.Ceiling(4 * Math.Max(width, height) / blur / 128) * 128, 256, 1024);
 
     /// <summary>A cover's file as the daemon keeps it, at its start; null when it is too large or there is none to ask for.</summary>
     private static async Task<IRandomAccessStream?> OpenCoverAsync(string key, int size, CancellationToken token)
