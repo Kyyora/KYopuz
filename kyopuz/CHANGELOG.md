@@ -3,6 +3,14 @@
 One part for each version, newest first: at most eight plain lines, about what you notice. The app's Updates page and the
 releases show these lines as they stand here. What is new in Kopuz itself is added to them by itself.
 
+## 1.0.0-beta.4
+
+### New
+- **Your music on your iPhone and iPad**: the KYopuz app there plays this PC's songs through Tailscale, also while KYopuz is closed here. The switch, the address and the port are in Settings › General. If it was on in the old program, it stays on
+
+### Better
+- **It costs the PC next to nothing while no phone uses it**: the part that holds your library starts when a phone asks and leaves again five minutes after
+
 ## 1.0.0-beta.3
 
 ### New
