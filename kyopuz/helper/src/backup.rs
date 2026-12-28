@@ -164,7 +164,7 @@ pub fn default_sources() -> Vec<Source> {
 pub const NIGHTLY: &str = "kopuz-nightly-";
 
 /// The library of the nightly builds, which the WinUI app uses.
-fn nightly_library() -> Option<PathBuf> {
+pub fn nightly_library() -> Option<PathBuf> {
     let appdata = std::env::var_os("APPDATA")?;
     Some(PathBuf::from(appdata).join(r"kopuz\kopuz-nightly\config\kopuz.db"))
 }
@@ -540,6 +540,10 @@ pub fn any_kopuz_running() -> bool {
 
 /// Put a snapshot back. Never automatic.
 pub fn restore(id: &str) -> Result<SnapshotInfo> {
+    let root = crate::versions::root()?;
+    let _still = crate::versions::hold_library(&root);
+    // One that is only there for a phone may go; with an app open nothing is ended.
+    crate::versions::end_service(&root);
     restore_at(&store::home(), id, &|| {
         any_kopuz_running() || other_helper_running()
     })
@@ -548,10 +552,10 @@ pub fn restore(id: &str) -> Result<SnapshotInfo> {
 /// Another process of ours (tray, helper, host) may hold a plugin store open; writing
 /// over it would be overwritten again or fail half-way.
 fn other_helper_running() -> bool {
-    let me = std::process::id();
+    let (me, phone) = (std::process::id(), crate::phone::pid());
     win::processes()
         .iter()
-        .any(|p| p.pid != me && p.exe.eq_ignore_ascii_case("KYopuz.exe"))
+        .any(|p| p.pid != me && Some(p.pid) != phone && p.exe.eq_ignore_ascii_case("KYopuz.exe"))
 }
 
 pub fn restore_at(

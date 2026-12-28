@@ -885,6 +885,27 @@ pub fn back_cli(restore_library: bool) -> Result<()> {
     }
 }
 
+/// What this very program was made from, by the file beside it.
+pub fn own_info() -> Option<Info> {
+    let beside = std::env::current_exe().ok()?.with_file_name(INFO_FILE);
+    serde_json::from_str(&fs::read_to_string(beside).ok()?).ok()
+}
+
+/// Held while the library may be put back or a version chosen, and while a service is started for a phone, so
+/// that neither gets in the other's way. None when it stayed taken.
+pub fn hold_library(root: &Path) -> Option<fs::File> {
+    use std::os::windows::fs::OpenOptionsExt as _;
+    fs::create_dir_all(root).ok()?;
+    let t0 = Instant::now();
+    loop {
+        match fs::File::options().write(true).create(true).truncate(true).share_mode(0).open(root.join("library.lock")) {
+            Ok(held) => return Some(held),
+            Err(_) if t0.elapsed() < Duration::from_secs(5) => std::thread::sleep(Duration::from_millis(20)),
+            Err(_) => return None,
+        }
+    }
+}
+
 // ---- what runs -------------------------------------------------------------
 
 /// Whether a program at `path` (lower case) opens the same library: ours, the official nightly's, and the
@@ -939,6 +960,22 @@ pub fn end_service(root: &Path) {
     library_in_use(root);
 }
 
+/// Before the app starts: ends a service it should not go on with, which is one of another version and one that
+/// was started for a phone (that one leaves Discord alone). The phone finds the app's own a moment later.
+pub fn end_other_service(root: &Path, next: &Path) {
+    let (apps, next) = (format!("{}\\", norm_path(&root.join(APP_DIR))), norm_path(next));
+    let users = users_of_library(root);
+    if users.is_empty() || users.iter().any(|(_, _, service)| !service) {
+        return;
+    }
+    let phone = crate::phone::pid();
+    let for_phone = phone.is_some() && win::processes().iter().any(|p| Some(p.parent) == phone && users.iter().any(|(pid, _, _)| *pid == p.pid));
+    let other = |path: &Path| norm_path(path).starts_with(&apps) && path.parent().is_some_and(|dir| norm_path(dir) != next);
+    if for_phone || users.iter().any(|(_, path, _)| other(path)) {
+        library_in_use(root);
+    }
+}
+
 /// Whether anything still uses the library. A service whose app is gone is ended first: it stays a while
 /// after the app, and also after one that never got its window up.
 fn library_in_use(root: &Path) -> bool {
@@ -984,10 +1021,12 @@ pub fn restart_worker(pid: u32, back_library: bool) -> Result<()> {
     // It gets a moment to write down what it has, then it is ended, unless another Kopuz uses it.
     std::thread::sleep(Duration::from_secs(1));
     end_service(&root);
+    let held = if back_library { hold_library(&root) } else { None };
     if back_library && let Err(e) = go_back(&root, true) {
         // The app starts again either way and shows what it finds in the state.
         eprintln!("could not go back: {e:#}");
     }
+    drop(held);
     start::start()
 }
 

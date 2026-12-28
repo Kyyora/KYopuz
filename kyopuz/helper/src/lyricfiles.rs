@@ -99,6 +99,19 @@ fn jellyfin_blocking(login: &Login, item_id: &str) -> Vec<Value> {
     collect(&song, &roots)
 }
 
+/// The song's own file, if it lies in one of these folders.
+pub fn song_under(key: &str, roots: &[PathBuf]) -> Option<PathBuf> {
+    if !is_candidate(key, roots) {
+        return None;
+    }
+    confine(FsPath::new(key), roots).filter(|song| song.is_file())
+}
+
+/// The file of a Jellyfin song, if the server keeps it on this PC.
+pub fn song_of(login: &Login, item_id: &str) -> Option<PathBuf> {
+    song_under(&item_path(login, item_id)?.to_string_lossy(), &library_folders(login))
+}
+
 fn empty() -> Value {
     json!({ "files": [] })
 }
@@ -419,7 +432,7 @@ fn confine(path: &FsPath, roots: &[PathBuf]) -> Option<PathBuf> {
         .then_some(real)
 }
 /// Percent-encode one path segment (item ids are usually bare hex).
-fn encode_segment(segment: &str) -> String {
+pub fn encode_segment(segment: &str) -> String {
     let mut out = String::with_capacity(segment.len());
     for byte in segment.bytes() {
         if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~') {

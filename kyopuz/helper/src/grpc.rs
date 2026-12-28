@@ -16,6 +16,7 @@ use prost_reflect::{
 };
 use serde_json::Value;
 use tokio::sync::mpsc;
+use tower::{Service as _, ServiceExt as _};
 use tonic::{
     Status,
     codec::{Codec, DecodeBuf, Decoder, EncodeBuf, Encoder},
@@ -244,23 +245,25 @@ impl Client {
         Ok(stream)
     }
 
-    /// Open Subscribe and drain events without calling `to_json`; drops `tx` when the stream ends.
-    #[allow(dead_code)] // used by OPT-4b (bridge/service.rs)
-    pub async fn subscribe_keepalive(&self) -> Result<mpsc::Receiver<()>> {
-        let mut stream = self.open_subscribe().await?;
-        let (tx, rx) = mpsc::channel(1);
-        tokio::spawn(async move {
-            loop {
-                tokio::select! {
-                    () = tx.closed() => break,
-                    item = stream.next() => match item {
-                        Some(Ok(_)) => {}
-                        _ => break,
-                    }
-                }
-            }
-        });
-        Ok(rx)
+    /// The connection itself, for calls that are only passed on.
+    pub fn channel(&self) -> Channel {
+        self.ch.clone()
+    }
+
+    /// The event stream as it comes, unread: it keeps the service running and ends when the service does.
+    pub async fn events(&self) -> Result<tonic::body::BoxBody> {
+        let mut ch = self.ch.clone();
+        let ask = http::Request::post(format!("http://kopuz.pipe/{SERVICE}/Subscribe"))
+            .version(http::Version::HTTP_2)
+            .header("content-type", "application/grpc")
+            .header("te", "trailers")
+            // One message without a word in it.
+            .body(tonic::body::boxed(http_body_util::Full::new(hyper::body::Bytes::from_static(&[0; 5]))))?;
+        let answer = ch.ready().await?.call(ask).await?;
+        if let Some(code) = answer.headers().get("grpc-status").filter(|code| *code != "0") {
+            bail!("Subscribe was refused ({code:?})");
+        }
+        Ok(answer.into_body())
     }
 
     /// The Subscribe event stream, skipping `to_json` for events whose name is not in `wanted`.

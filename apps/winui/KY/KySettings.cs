@@ -9,7 +9,7 @@ namespace Kopuz.KY;
 /// </summary>
 internal static class KySettings
 {
-    private const string Size = "KyInterfaceSize", Favorites = "KyFavorites", Haze = "KyCoverStyle";
+    private const string Size = "KyInterfaceSize", Favorites = "KyFavorites", Haze = "KyCoverStyle", Phone = "KyPhone";
 
     /// <summary>After the app has filled the page, and again whenever it looks for a word in it; the second time finds nothing to do.</summary>
     public static void Arrange(StackPanel body, string category)
@@ -17,6 +17,11 @@ internal static class KySettings
         if (category is "Library")
         {
             if (!Has(body, Favorites)) KyHearts.Fill(body, Favorites);
+            return;
+        }
+        if (category is "General")
+        {
+            if (!Has(body, Phone)) KyPhone.Fill(body, Phone);
             return;
         }
         if (Find(body, "Look") is { } look)
@@ -91,6 +96,7 @@ internal static class KySettings
     {
         if (Session.Window.KyPage is not Pages.SettingsPage page || page.KyBody is not { } body) return "the page is not open";
         if (category == "Library") return !KyUpdates.Here || Has(body, Favorites) ? null : "no card for the favorites";
+        if (category == "General") return !KyUpdates.Here || Has(body, Phone) ? null : "no card for the phone";
         if (Find(body, "Look") is not null) return "Kopuz's own choice of looks shows";
         if (Session.Window.CanResizeInterface && !Has(body, Size)) return "no interface size";
         if (!Has(body, Haze)) return "no choice of how the cover shows";

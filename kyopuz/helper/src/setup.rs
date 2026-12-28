@@ -12,7 +12,7 @@ use std::{
 use anyhow::{Context, Result, bail};
 use serde_json::Value;
 
-use crate::{dialog, reg, start, store, versions, win};
+use crate::{dialog, phone, reg, start, store, versions, win};
 
 const NAME: &str = "KYopuz";
 /// The app's own identity (`App.AppUserModelId`): with it, a pinned icon keeps pointing at the shortcut.
@@ -111,6 +111,7 @@ pub fn uninstall(purge: bool, quiet: bool) -> Result<()> {
         }
         bail!("KYopuz runs (pid {pid})");
     }
+    let _ = phone::off();
     versions::end_service(&root);
     for place in ["Programs", "Desktop"] {
         if let Ok(at) = shortcut_in(place) {

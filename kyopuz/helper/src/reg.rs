@@ -103,6 +103,12 @@ pub fn write_string(subkey: &str, name: &str, data: &str) -> Result<()> {
     }
     Ok(())
 }
+/// Delete one value of ours.
+pub fn delete_value(subkey: &str, name: &str) {
+    use windows_sys::Win32::System::Registry::{HKEY_CURRENT_USER, RegDeleteKeyValueW};
+    // SAFETY: HKCU is a well-known root; both names are NUL-terminated and outlive the call.
+    unsafe { RegDeleteKeyValueW(HKEY_CURRENT_USER, wide(subkey).as_ptr(), wide(name).as_ptr()) };
+}
 /// Delete a key of ours with all in it.
 pub fn delete_tree(subkey: &str) {
     use windows_sys::Win32::System::Registry::{HKEY_CURRENT_USER, RegDeleteTreeW};

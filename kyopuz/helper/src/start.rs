@@ -62,7 +62,9 @@ fn start_version(root: &Path, marker: &Path) -> Result<()> {
     let left = std::fs::read_to_string(marker).ok();
     // Only a marker the app deleted proves that the last start came up; a first start has no history yet.
     let came_up = left.is_none() && before.current.as_ref().is_some_and(|c| before.tries > 0 || before.good.contains(c));
+    let _still = versions::hold_library(root);
     let app = versions::choose(root, came_up)?.context("the installed version is not complete; run KYopuz-Setup again")?;
+    versions::end_other_service(root, &app.dir);
     let cannot_go_back = versions::state(root).notice.is_some_and(|n| n.kind == "cannot-go-back");
     let failed = failed_starts(left.as_deref(), &app.id);
     let plain = cannot_go_back || failed >= 2;
@@ -85,6 +87,7 @@ fn start_version(root: &Path, marker: &Path) -> Result<()> {
     if !exe.is_file() {
         bail!("{} is missing", exe.display());
     }
+    win::keep_our_output();
     let child = cmd.spawn().with_context(|| format!("start {}", exe.display()))?;
     println!("started {} (pid {})", exe.display(), child.id());
     Ok(())

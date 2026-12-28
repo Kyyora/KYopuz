@@ -86,7 +86,7 @@ internal static partial class KySelfTest
                         await Task.Delay(300);
                         shown[$"settings, {list.Tag}"] = Count(list);
                     }
-                foreach (var tab in new[] { "Library", "Appearance" })
+                foreach (var tab in new[] { "Library", "General", "Appearance" })
                 {
                     SettingsPage.KyShow(tab);
                     await Task.Delay(700);

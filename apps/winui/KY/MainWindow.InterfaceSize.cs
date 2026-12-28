@@ -75,6 +75,7 @@ public sealed partial class MainWindow
         KY.KyHush.Begin(this);
         KY.KyCard.Begin(this);
         KY.KyHearts.Begin(this);
+        KY.KyPhone.Begin(DispatcherQueue);
         KyPane();
         _windowScale = WindowScale.Find();
         if (_windowScale is null) WindowLog.Write("interface size unavailable");

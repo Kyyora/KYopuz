@@ -258,6 +258,7 @@ const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x0100_0000;
 /// breaking away refuses that, so it is tried without too.
 pub fn spawn_detached(exe: &Path, args: &[&str]) -> Result<()> {
     use std::os::windows::process::CommandExt as _;
+    keep_our_output();
     let run = |flags: u32| {
         std::process::Command::new(exe)
             .args(args)
@@ -271,6 +272,25 @@ pub fn spawn_detached(exe: &Path, args: &[&str]) -> Result<()> {
         .or_else(|_| run(DETACHED_PROCESS))
         .map(|_| ())
         .with_context(|| format!("start {}", exe.display()))
+}
+
+/// Whoever started us reads our output until its end. A program we start would hold it open as well, for as long
+/// as it runs.
+pub fn keep_our_output() {
+    use windows_sys::Win32::{
+        Foundation::{HANDLE_FLAG_INHERIT, SetHandleInformation},
+        System::Console::{GetStdHandle, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE},
+    };
+    for name in [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE] {
+        // SAFETY: only changes whether children get the handle; one that is not there is refused.
+        unsafe { SetHandleInformation(GetStdHandle(name), HANDLE_FLAG_INHERIT, 0) };
+    }
+}
+
+/// Without a window of its own, and going on when we end.
+pub fn hidden(cmd: &mut std::process::Command) -> &mut std::process::Command {
+    use std::os::windows::process::CommandExt as _;
+    cmd.creation_flags(CREATE_NO_WINDOW)
 }
 
 /// Start a program with its command line exactly as given, hidden.

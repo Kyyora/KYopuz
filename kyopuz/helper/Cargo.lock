@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "KYopuz"
-version = "1.0.0-beta.3"
+version = "1.0.0-beta.4"
 dependencies = [
  "anyhow",
  "base64",
@@ -12,6 +12,8 @@ dependencies = [
  "embed-resource",
  "futures-util",
  "http",
+ "http-body-util",
+ "hyper",
  "hyper-util",
  "indexmap 2.14.2",
  "prost",

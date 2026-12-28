@@ -17,6 +17,7 @@ mod lyricfiles;
 mod lyrics;
 mod manifest;
 mod net;
+mod phone;
 mod reg;
 mod session;
 mod setup;
@@ -103,6 +104,11 @@ enum Cmd {
         #[arg(long)]
         look: bool,
     },
+    /// Let the KYopuz app on a phone in the same Tailscale network use this PC's library.
+    Phone {
+        #[command(subcommand)]
+        cmd: phone::Cmd,
+    },
     /// Copies of the music library and the lyrics settings.
     Backup {
         #[command(subcommand)]
@@ -138,7 +144,8 @@ enum BackupCmd {
     Restore { id: String },
 }
 
-#[tokio::main]
+// Two dozen threads on a big processor would only wait here.
+#[tokio::main(worker_threads = 4)]
 async fn main() {
     // We are a program without a console, so that no black window flashes up. Typed into one, we use it.
     // SAFETY: attaching to the parent's console has no preconditions; it fails where there is none.
@@ -170,6 +177,7 @@ async fn run(cmd: Cmd) -> Result<i32> {
         Cmd::RestartWorker { pid, back_library } => versions::restart_worker(pid, back_library)?,
         Cmd::Lyrics { pid, data, socket } => return lyrics::lyrics(lyrics::LyricsOpts { pid, data, socket }).await,
         Cmd::Hearts { pid, socket, look } => return hearts::hearts(hearts::Opts { pid, socket, look }).await,
+        Cmd::Phone { cmd } => return phone::run(cmd).await,
         Cmd::Backup { cmd } => backup::cli(match cmd {
             BackupCmd::Now { reason } => backup::Cli::Now { reason },
             BackupCmd::List { json } => backup::Cli::List { json },

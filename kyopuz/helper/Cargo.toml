@@ -1,6 +1,6 @@
 [package]
 name = "KYopuz"
-version = "1.0.0-beta.3"
+version = "1.0.0-beta.4"
 edition = "2024"
 license = "EUPL-1.2"
 publish = false
@@ -16,7 +16,9 @@ tower = { version = "0.5", features = ["util"] }
 http = "1"
 prost = "0.13"
 prost-reflect = { version = "0.14", features = ["serde"] }
-hyper-util = { version = "0.1", features = ["tokio"] }
+hyper = { version = "1", features = ["http1", "http2", "server"] }
+hyper-util = { version = "0.1", features = ["tokio", "server-auto", "service"] }
+http-body-util = "0.1"
 tokio-tungstenite = "0.24"
 futures-util = "0.3"
 serde = { version = "1", features = ["derive"] }
