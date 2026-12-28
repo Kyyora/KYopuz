@@ -13,8 +13,9 @@ using Color = Windows.UI.Color;
 namespace Kopuz;
 
 /// <summary>
-/// The playing cover, or a picture of the user's own, behind the whole window: blurred and darkened as the settings
-/// shared with the GPUI app say. The blur is worked out once per picture, so a still backdrop costs nothing to keep.
+/// The playing cover, or a picture of the user's own, behind the whole window. A cover is a haze of its colours unless
+/// somebody wants the picture itself, which is blurred and darkened as the settings shared with the GPUI app say.
+/// It is worked out once per picture, so a still backdrop costs nothing to keep.
 /// </summary>
 public sealed partial class MainWindow
 {
@@ -33,6 +34,7 @@ public sealed partial class MainWindow
 
     private void SetUpBackdrop()
     {
+        KY.KyHaze.Changed += UpdateBackdrop;
         Grid.SetRowSpan(_backdrop, 3);
         _backdrop.Children.Add(_backdropLeaving);
         _backdrop.Children.Add(_backdropShown);
@@ -50,25 +52,28 @@ public sealed partial class MainWindow
         var ground = _look == Look.Kopuz ? Palette.Parse(CurrentPalette.Bg)
             : Root.ActualTheme == ElementTheme.Light ? Color.FromArgb(255, 0xF3, 0xF3, 0xF3) : Color.FromArgb(255, 0x20, 0x20, 0x20);
         var scrim = Math.Min(config.CoverArtDarkening, 95) / 100.0;
-        _backdropScrim.Background = new SolidColorBrush(Color.FromArgb((byte)Math.Round(255 * scrim), ground.R, ground.G, ground.B));
-
         var custom = config.CustomBackgroundPath is { Length: > 0 } path && File.Exists(path) ? path : null;
+        var haze = custom is null && KY.KyHaze.On;
+        Color Ground(double share) => Color.FromArgb((byte)Math.Round(255 * share), ground.R, ground.G, ground.B);
+        _backdropScrim.Background = haze ? KY.KyHaze.Scrim(scrim, Ground) : new SolidColorBrush(Ground(scrim));
+
         var cover = custom is null && config.CoverArtBackground ? Art.For(Daemon.Track) : null;
         if (global::Kopuz.Theme.HighContrast) custom = cover = null;
-        var blur = (int)Math.Min(config.CoverArtBlur, 100);
+        var blur = haze ? KY.KyHaze.Blur : (int)Math.Min(config.CoverArtBlur, 100);
         // Rounded up, so dragging the window's edge doesn't work the picture out again at every step.
         var width = Math.Ceiling(Root.ActualWidth / 320) * 320;
         var height = Math.Ceiling(Root.ActualHeight / 320) * 320;
-        var key = custom is null && cover is null ? "" : $"{custom ?? cover}|{blur}|{width}|{height}";
+        var dim = haze && Palette.Luminance(ground) < .5;   // on a light window a bright cover is right as it is
+        var key = custom is null && cover is null ? "" : $"{custom ?? cover}|{(haze ? $"haze {dim}" : blur)}|{width}|{height}";
         if (key == _backdropKey) return;
         _backdropKey = key;
         _backdropLoad?.Cancel();
         _backdropLoad = CancellationTokenSource.CreateLinkedTokenSource(Lifetime);
         if (key.Length == 0) ShowBackdrop(null);
-        else _ = LoadBackdropAsync(custom, cover, blur, width, height, _backdropLoad.Token);
+        else _ = LoadBackdropAsync(custom, cover, blur, dim, width, height, _backdropLoad.Token);
     }
 
-    private async Task LoadBackdropAsync(string? custom, string? cover, int blur, double width, double height, CancellationToken token)
+    private async Task LoadBackdropAsync(string? custom, string? cover, int blur, bool dim, double width, double height, CancellationToken token)
     {
         ImageSource? picture = null;
         try
@@ -76,7 +81,7 @@ public sealed partial class MainWindow
             using var stream = custom is not null
                 ? await FileRandomAccessStream.OpenAsync(custom, Windows.Storage.FileAccessMode.Read)
                 : await OpenCoverAsync(cover!, BackdropAsk(blur, width, height), token);
-            if (stream is { Size: > 0 }) picture = await RenderBackdropAsync(stream, blur, width, height, token);
+            if (stream is { Size: > 0 }) picture = await RenderBackdropAsync(stream, blur, dim, width, height, token);
         }
         catch (Exception error) when (error is Grpc.Core.RpcException or OperationCanceledException or IOException or UnauthorizedAccessException
             or ArgumentException or System.Runtime.InteropServices.COMException)
@@ -117,7 +122,7 @@ public sealed partial class MainWindow
     }
 
     /// <summary>Decoded no larger than the blur leaves detail for, which keeps a soft backdrop down to a few kilobytes.</summary>
-    private static async Task<ImageSource> RenderBackdropAsync(IRandomAccessStream stream, int blur, double width, double height, CancellationToken token)
+    private static async Task<ImageSource> RenderBackdropAsync(IRandomAccessStream stream, int blur, bool dim, double width, double height, CancellationToken token)
     {
         var decoder = await BitmapDecoder.CreateAsync(stream);
         var span = Math.Max(width, height);
@@ -133,7 +138,11 @@ public sealed partial class MainWindow
         if (blur > 0)
         {
             var sigma = blur / Math.Max(width / w, height / h);
-            await Task.Run(() => Blur(pixels, w, h, sigma), token);
+            await Task.Run(() =>
+            {
+                Blur(pixels, w, h, sigma);
+                if (dim) KY.KyHaze.Even(pixels);
+            }, token);
         }
         var bitmap = new WriteableBitmap(w, h);
         pixels.CopyTo(0, bitmap.PixelBuffer, 0, pixels.Length);

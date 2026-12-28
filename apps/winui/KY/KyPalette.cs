@@ -6,7 +6,7 @@ namespace Kopuz.KY;
 
 /// <summary>
 /// The colours a cover lends the window, worked out as the GPUI app does (its <c>store/palette.rs</c> and
-/// <c>theme/system.rs</c>): the cover's liveliest colour seeds a Material content scheme.
+/// <c>theme/system.rs</c>): the colour the cover has most of seeds a Material content scheme.
 /// </summary>
 internal static class KyPalette
 {
@@ -31,7 +31,11 @@ internal static class KyPalette
 
     private static bool WindowsIsDark => Palette.Luminance(new UISettings().GetColorValue(UIColorType.Background)) < 0.5;
 
-    /// <summary>What the cover is mostly made of, and its liveliest colour; the first stands in for the second on a grey cover.</summary>
+    /// <summary>
+    /// What the cover is mostly made of, and its colour; the first stands in for the second on a grey cover. The colour is
+    /// that of the hue the cover has most of. The GPUI app takes the liveliest one however little there is of it: on one
+    /// coloured cover in twelve that is a speck nobody would name, such as a guitar's neck in a red room.
+    /// </summary>
     internal static (Color Dominant, Color Vibrant)? Swatches(byte[] rgba)
     {
         var counts = new int[4096];
@@ -54,27 +58,31 @@ internal static class KyPalette
             if (counts[bucket] >= counts[busiest]) busiest = bucket;
         if (counts[busiest] == 0) return null;
         var dominant = Average(busiest);
-        var vibrant = dominant;
-        var best = double.NegativeInfinity;
+        // Each bucket counts for its hue by how much of the cover it is and how colourful.
+        const int Hues = 36;
+        var found = new List<(Color Color, double Hue, double Weight)>();
+        var circle = new double[Hues];
+        var all = 0;
         for (var bucket = 0; bucket < counts.Length; bucket++)
         {
             if (counts[bucket] == 0) continue;
+            all += counts[bucket];
             var color = Average(bucket);
-            var (saturation, lightness) = SaturationAndLightness(color);
-            if (saturation < 0.3 || lightness is <= 0.06 or >= 0.96) continue;
-            var score = 0.24 * saturation + 0.52 * (1 - Math.Abs(lightness - 0.5) * 2) + 0.24 * counts[bucket] / counts[busiest];
-            if (score >= best) (best, vibrant) = (score, color);
+            var (hue, chroma, tone) = Hct.Of(color);
+            if (chroma < 10 || tone is < 8 or > 96) continue;
+            var weight = counts[bucket] * Math.Min(chroma, 60) / 60;
+            found.Add((color, hue, weight * Math.Sqrt(Math.Min(chroma, 60) / 60)));
+            circle[(int)(hue / 360 * Hues) % Hues] += weight;
         }
-        return (dominant, vibrant);
-    }
-
-    private static (double Saturation, double Lightness) SaturationAndLightness(Color color)
-    {
-        var max = Math.Max(color.R, Math.Max(color.G, color.B)) / 255.0;
-        var min = Math.Min(color.R, Math.Min(color.G, color.B)) / 255.0;
-        var lightness = (max + min) / 2;
-        if (max == min) return (0, lightness);
-        return ((max - min) / (lightness < 0.5 ? max + min : 2 - max - min), lightness);
+        double Near(int at) => circle[at] + .75 * (circle[(at + 1) % Hues] + circle[(at + Hues - 1) % Hues]) + .35 * (circle[(at + 2) % Hues] + circle[(at + Hues - 2) % Hues]);
+        var most = Enumerable.Range(0, Hues).MaxBy(Near);
+        if (Near(most) < all * .012) return (dominant, dominant);
+        var middle = (most + .5) * 360 / Hues;
+        var family = found.Where(one => Math.Abs((one.Hue - middle + 540) % 360 - 180) <= 25).ToList();
+        var whole = family.Sum(one => one.Weight);
+        if (whole <= 0) return (dominant, dominant);
+        byte Mean(Func<Color, byte> part) => (byte)Math.Round(family.Sum(one => part(one.Color) * one.Weight) / whole);
+        return (dominant, Color.FromArgb(255, Mean(color => color.R), Mean(color => color.G), Mean(color => color.B)));
     }
 
     /// <summary>Material's content scheme for a coloured cover, its monochrome one for a grey cover, on Kopuz's thirteen tokens.</summary>

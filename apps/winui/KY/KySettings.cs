@@ -9,7 +9,7 @@ namespace Kopuz.KY;
 /// </summary>
 internal static class KySettings
 {
-    private const string Size = "KyInterfaceSize", Favorites = "KyFavorites";
+    private const string Size = "KyInterfaceSize", Favorites = "KyFavorites", Haze = "KyCoverStyle";
 
     /// <summary>After the app has filled the page, and again whenever it looks for a word in it; the second time finds nothing to do.</summary>
     public static void Arrange(StackPanel body, string category)
@@ -54,8 +54,36 @@ internal static class KySettings
             body.Children.Insert(to++, card);
         }
         Reword(body, "Cover art background", "The playing song's cover behind the whole app.");
+        var way = KyUpdates.Card(body, "\uE790", Ways(body));
+        way.Name = Haze;
+        KyUpdates.Say(way, WireText.T("How the cover shows"), WireText.T("Soft haze: only its colours. Picture: the cover itself, as blurred as you like."));
+        body.Children.Remove(way);
+        body.Children.Insert(body.Children.IndexOf(cover) + 1, way);
+        Blurs(body);
         Reword(body, "Darken the background", "Lower lets more of the cover through.");
         Reword(body, "Custom background", "Shown behind the app instead of the cover.");
+    }
+
+    /// <summary>How blurred only matters to the picture.</summary>
+    private static void Blurs(StackPanel body)
+    {
+        if (Find(body, "Background blur") is not { } blur) return;
+        Reword(body, "Background blur", KyHaze.On ? "Only when the cover shows as a picture." : "How soft the picture is.");
+        blur.Opacity = KyHaze.On ? .45 : 1;
+        blur.IsHitTestVisible = !KyHaze.On;
+    }
+
+    private static ComboBox Ways(StackPanel body)
+    {
+        var ways = new ComboBox { ItemsSource = new[] { WireText.T("Soft haze"), WireText.T("Picture") }, SelectedIndex = KyHaze.On ? 0 : 1, MinWidth = 160 };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(ways, WireText.T("How the cover shows"));
+        ways.SelectionChanged += (_, _) =>
+        {
+            if (ways.SelectedIndex < 0) return;
+            KyHaze.On = ways.SelectedIndex == 0;
+            Blurs(body);
+        };
+        return ways;
     }
 
     /// <summary>For the self-test: what of ours is not where it belongs.</summary>
@@ -65,6 +93,7 @@ internal static class KySettings
         if (category == "Library") return !KyUpdates.Here || Has(body, Favorites) ? null : "no card for the favorites";
         if (Find(body, "Look") is not null) return "Kopuz's own choice of looks shows";
         if (Session.Window.CanResizeInterface && !Has(body, Size)) return "no interface size";
+        if (!Has(body, Haze)) return "no choice of how the cover shows";
         return Head(body, "Now playing") is null ? null : "the background's cards were not moved";
     }
 
