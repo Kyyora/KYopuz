@@ -29,8 +29,10 @@ list is `HERE_ONLY` in `server.rs`. A new call the phone app needs may have to c
   3 MB of memory.
 - Kopuz's service (over 100 MB) starts with the first call that needs it, in under a second, and leaves five minutes after
   the last one. An open `Subscribe` keeps it. **So close `Subscribe` when the phone app goes to the background.**
-- Songs do not wake the service once the folders are known, and a song Jellyfin keeps on this PC comes straight from the
-  disk instead of through Jellyfin.
+- Songs do not wake the service once the folders are known.
+- A Jellyfin song comes straight from the disk when it is here too: first looked for in the library by title, album and
+  length, which also works while Jellyfin is off, then by the path Jellyfin names. Only what is left goes through Jellyfin,
+  and a Jellyfin that does not answer is left alone for 20 seconds.
 - Ask for songs in parts over one connection that stays open; HTTP/2 calls all fit in one connection too.
 
 ## With the app on the PC

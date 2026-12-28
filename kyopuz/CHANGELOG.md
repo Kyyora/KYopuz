@@ -3,6 +3,11 @@
 One part for each version, newest first: at most eight plain lines, about what you notice. The app's Updates page and the
 releases show these lines as they stand here. What is new in Kopuz itself is added to them by itself.
 
+## 1.0.0-beta.5
+
+### Better
+- **Jellyfin songs on your iPhone and iPad come straight from this PC** when the same song is a file here. They start at once, and play even while Jellyfin is switched off
+
 ## 1.0.0-beta.4
 
 ### New

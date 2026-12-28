@@ -7,7 +7,7 @@ use std::{
     os::windows::fs::OpenOptionsExt as _,
     path::{Path, PathBuf},
     sync::{Arc, Mutex, OnceLock},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use anyhow::Result;
@@ -23,7 +23,7 @@ use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt as _, AsyncSeekExt as _};
 
 use super::server::{Body, Phones, Problem, decode, empty, json_answer, plain};
-use crate::{jellyfin::Login, lyricfiles, store};
+use crate::{backup, jellyfin::Login, lyricfiles, store};
 
 /// Read at once: few trips to a hard disk, and little to hold for each phone.
 const PIECE: usize = 256 * 1024;
@@ -36,27 +36,66 @@ enum Song {
     Server(Login, String),
 }
 
-/// Where songs were found. A player asks for a song in many pieces, and only the first has to look.
+/// A server that did not answer is left alone this long, or every song of a list would wait for it.
+const DOWN: Duration = Duration::from_secs(20);
+
 #[derive(Default)]
-pub struct Songs(Mutex<HashMap<String, Song>>);
+pub struct Songs {
+    /// Where songs were found. A player asks for a song in many pieces, and only the first has to look.
+    found: Mutex<HashMap<String, Song>>,
+    down: Arc<Mutex<Option<Instant>>>,
+}
+
+impl Songs {
+    fn down(&self) -> bool {
+        self.down.lock().unwrap().is_some_and(|since| since.elapsed() < DOWN)
+    }
+}
+
+/// The file on this PC that is the same song as this one of a server: same title and album, and as long. The library
+/// knows it at once, also while the server is off.
+fn twin(library: &Path, id: &str) -> Option<String> {
+    let db = Connection::open_with_flags(library, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX).ok()?;
+    db.busy_timeout(Duration::from_secs(1)).ok()?;
+    let mut ask = db
+        .prepare(
+            "SELECT here.track_key, here.artist = there.artist FROM tracks there JOIN tracks here ON here.source = 'local' \
+             AND here.title = there.title AND here.album = there.album AND abs(here.duration - there.duration) <= 1 \
+             WHERE there.track_key = ?1 AND there.source <> 'local' AND there.title <> '' AND there.album <> '' AND there.duration > 0",
+        )
+        .ok()?;
+    let all: Vec<(String, bool)> = ask.query_map([id], |row| Ok((row.get(0)?, row.get(1)?))).ok()?.flatten().collect();
+    let mut same = all.iter().filter(|(_, artist)| *artist);
+    match (all.as_slice(), same.next(), same.next()) {
+        ([(only, _)], ..) => Some(only.clone()),
+        // Two on one album with one name and length: then the artist has to tell them apart.
+        (_, Some((one, _)), None) => Some(one.clone()),
+        _ => None,
+    }
+}
 
 fn good_key(key: &str) -> bool {
     !key.is_empty() && key.len() <= LONGEST_KEY && !key.chars().any(char::is_control)
 }
 
 async fn find(phones: &Arc<Phones>, key: &str) -> Result<Option<Song>> {
-    if let Some(song) = phones.songs.0.lock().unwrap().get(key) {
+    if let Some(song) = phones.songs.found.lock().unwrap().get(key) {
         return Ok(Some(song.clone()));
     }
     for again in [false, true] {
         let known = phones.library.known(again).await?;
         let wanted = key.to_string();
+        let down = phones.songs.down();
         let song = tokio::task::spawn_blocking(move || {
             if lyricfiles::is_path(&wanted) {
                 return lyricfiles::song_under(&wanted, &known.roots).map(Song::File);
             }
+            let here = backup::nightly_library().and_then(|library| twin(&library, &wanted));
+            if let Some(file) = here.and_then(|file| lyricfiles::song_under(&file, &known.roots)) {
+                return Some(Song::File(file));
+            }
             let login = known.login.clone()?;
-            Some(match lyricfiles::song_of(&login, &wanted) {
+            Some(match (!down).then(|| lyricfiles::song_of(&login, &wanted)).flatten() {
                 Some(file) => Song::File(file),
                 None => Song::Server(login, wanted),
             })
@@ -67,8 +106,12 @@ async fn find(phones: &Arc<Phones>, key: &str) -> Result<Option<Song>> {
         {
             return Ok(None);
         }
+        // Not kept while the server is off: it may still name a file here.
+        if down && matches!(song, Some(Song::Server(..))) {
+            return Ok(song);
+        }
         if let Some(song) = song {
-            let mut found = phones.songs.0.lock().unwrap();
+            let mut found = phones.songs.found.lock().unwrap();
             if found.len() >= MANY {
                 found.clear();
             }
@@ -91,11 +134,12 @@ pub async fn audio<B>(phones: &Arc<Phones>, key: &str, request: &Request<B>) -> 
             Ok(answer) => answer,
             Err(_) => {
                 // Moved or renamed since: the next request looks again.
-                phones.songs.0.lock().unwrap().remove(key);
+                phones.songs.found.lock().unwrap().remove(key);
                 plain(StatusCode::NOT_FOUND, "the song's file can't be opened")
             }
         },
-        Ok(Some(Song::Server(login, id))) => server(login, id, range, head).await,
+        Ok(Some(Song::Server(..))) if phones.songs.down() => plain(StatusCode::BAD_GATEWAY, "Jellyfin can't be reached"),
+        Ok(Some(Song::Server(login, id))) => server(login, id, range, head, phones.songs.down.clone()).await,
         Ok(None) => plain(StatusCode::UNSUPPORTED_MEDIA_TYPE, "this song can't be played from here"),
         Err(e) => plain(StatusCode::BAD_GATEWAY, &format!("{e:#}")),
     }
@@ -187,7 +231,7 @@ fn kind(path: &Path) -> Option<&'static str> {
 }
 
 /// The song as the server has it. Its token goes in a header only, never to the phone and never into an address.
-async fn server(login: Login, id: String, range: Option<String>, head: bool) -> Response<Body> {
+async fn server(login: Login, id: String, range: Option<String>, head: bool, down: Arc<Mutex<Option<Instant>>>) -> Response<Body> {
     static NET: OnceLock<ureq::Agent> = OnceLock::new();
     // A song may take minutes to go through, but each piece of it must come within one.
     let net = NET.get_or_init(|| ureq::AgentBuilder::new().timeout_connect(Duration::from_secs(10)).timeout_read(Duration::from_secs(60)).build());
@@ -201,7 +245,10 @@ async fn server(login: Login, id: String, range: Option<String>, head: bool) -> 
         }
         let answer = match ask.call() {
             Ok(answer) | Err(ureq::Error::Status(_, answer)) => answer,
-            Err(ureq::Error::Transport(_)) => return,
+            Err(ureq::Error::Transport(_)) => {
+                *down.lock().unwrap() = Some(Instant::now());
+                return;
+            }
         };
         let names = [header::CONTENT_TYPE, header::CONTENT_LENGTH, header::CONTENT_RANGE, header::ACCEPT_RANGES];
         let heads: Vec<_> = names.into_iter().filter_map(|name| Some((name.clone(), answer.header(name.as_str())?.to_string()))).collect();
@@ -248,7 +295,13 @@ pub async fn lyrics(phones: &Arc<Phones>, key: &str, query: &str) -> Response<Bo
     }
     let files = async {
         let known = phones.library.known(false).await?;
-        lyricfiles::files_for(key, known.roots.clone(), known.login.clone()).await
+        let mut key = key.to_string();
+        if !lyricfiles::is_path(&key) {
+            let id = key.clone();
+            let here = tokio::task::spawn_blocking(move || backup::nightly_library().and_then(|library| twin(&library, &id))).await?;
+            key = here.unwrap_or(key);
+        }
+        lyricfiles::files_for(&key, known.roots.clone(), known.login.clone()).await
     };
     let names = songs(query);
     let chosen = tokio::task::spawn_blocking(move || chosen(&store::data_dir("lyrics-plus").join("db.sqlite"), &names));
@@ -325,6 +378,29 @@ mod tests {
         assert_eq!((head.status, bytes.len()), (StatusCode::PARTIAL_CONTENT, 0));
         assert_eq!(head.headers["content-length"], "1");
         assert_eq!(get(Some("bytes=999999999-"), false).await.0.status, StatusCode::RANGE_NOT_SATISFIABLE);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn a_server_s_song_is_found_among_the_files_only_when_it_is_the_same() {
+        let path = std::env::temp_dir().join(format!("kyopuz-twin-{}.sqlite", crate::util::random_token()));
+        let db = Connection::open(&path).unwrap();
+        db.execute_batch(
+            r"CREATE TABLE tracks(source TEXT, track_key TEXT, title TEXT, artist TEXT, album TEXT, duration INTEGER);
+              INSERT INTO tracks VALUES
+                ('local', 'C:\a.flac', 'A', 'X, Y', 'One', 200), ('srv', 'a', 'A', 'X; Y', 'One', 201),
+                ('srv', 'live', 'A', 'X, Y', 'One', 260), ('srv', 'else', 'A', 'X, Y', 'Two', 200),
+                ('local', 'C:\i1.flac', 'Intro', 'P', 'Mix', 30), ('local', 'C:\i2.flac', 'Intro', 'Q', 'Mix', 30),
+                ('srv', 'q', 'Intro', 'Q', 'Mix', 30), ('srv', 'r', 'Intro', 'R', 'Mix', 30), ('srv', 'bare', '', '', '', 0);",
+        )
+        .unwrap();
+        drop(db);
+        let of = |id: &str| twin(&path, id);
+        assert_eq!(of("a").as_deref(), Some(r"C:\a.flac"));
+        assert_eq!(of("q").as_deref(), Some(r"C:\i2.flac"));
+        for none in ["live", "else", "r", "bare", "nobody", r"C:\a.flac"] {
+            assert_eq!(of(none), None, "{none}");
+        }
         std::fs::remove_file(path).unwrap();
     }
 
