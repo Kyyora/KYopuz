@@ -34,9 +34,26 @@ internal sealed class WindowScale
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);
 
-    private readonly DesktopChildSiteBridge _bridge;
+    private delegate void WindowShown(IntPtr hook, uint what, IntPtr window, int thing, int child, uint thread, uint time);
 
-    private WindowScale(DesktopChildSiteBridge bridge) => _bridge = bridge;
+    [DllImport("user32.dll")]
+    private static extern IntPtr SetWinEventHook(uint from, uint to, IntPtr module, WindowShown shown, uint process, uint thread, uint how);
+
+    [DllImport("kernel32.dll")]
+    private static extern uint GetCurrentThreadId();
+
+    private const uint ObjectShow = 0x8002; // EVENT_OBJECT_SHOW
+
+    private readonly DesktopChildSiteBridge _bridge;
+    private readonly WindowShown _shown;
+    private bool _watching;
+    private double _scale;
+
+    private WindowScale(DesktopChildSiteBridge bridge)
+    {
+        _bridge = bridge;
+        _shown = (_, _, _, thing, _, _, _) => { if (thing == 0) Popups(); };
+    }
 
     /// <summary>The scale of the window on this thread, once its content has loaded, or null when it can't be changed.</summary>
     public static WindowScale? Find()
@@ -63,11 +80,37 @@ internal sealed class WindowScale
         }
     }
 
+    /// <summary>
+    /// XAML lays a menu out at this window's scale, but its own window is drawn at the monitor's: everything in it came
+    /// out smaller than the app around it, and soft, because it was shrunk afterwards.
+    /// </summary>
+    private void Popups()
+    {
+        if (_bridge.IsClosed) return;
+        try
+        {
+            foreach (var island in ContentIsland.FindAllForCurrentThread())
+                if (Bridge(island) is { IsClosed: false } bridge and not DesktopChildSiteBridge && Math.Abs(bridge.OverrideScale - _scale) > .001) bridge.OverrideScale = (float)_scale;
+        }
+        catch (Exception error)
+        {
+            // One closed meanwhile; the next one asks again.
+            WindowLog.Write($"interface size, a menu: {error.Message}");
+        }
+    }
+
+    /// <summary>For the self-test: the scales of the menus that are open.</summary>
+    public static double[] PopupScales() => [.. ContentIsland.FindAllForCurrentThread().Where(island => Bridge(island) is { IsClosed: false } and not DesktopChildSiteBridge).Select(island => (double)island.RasterizationScale)];
+
     /// <summary>Replaces the monitor's scale, so it must include it. Windows offers no way back to following the monitor.</summary>
     public void Set(double scale)
     {
         if (_bridge.IsClosed) return;
+        _scale = scale;
         _bridge.OverrideScale = (float)scale;
+        // Menus, lists that drop down and tooltips are windows of their own, which come and go.
+        if (!_watching) _watching = SetWinEventHook(ObjectShow, ObjectShow, IntPtr.Zero, _shown, (uint)Environment.ProcessId, GetCurrentThreadId(), 0) != IntPtr.Zero;
+        Popups();
         // The island keeps its old size until its window is resized; the pair reaches XAML as one change.
         var window = Microsoft.UI.Win32Interop.GetWindowFromWindowId(_bridge.WindowId);
         if (!GetWindowRect(window, out var rect)) return;

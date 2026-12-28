@@ -187,6 +187,16 @@ internal static partial class KySelfTest
             if (Call(typeof(Actions), "TrackMenu", item) is not MenuFlyout menu) return;
             menu.ShowAt(at);
             await Task.Delay(300);
+            // A menu is a window of its own and has to follow the interface size (WindowScale.cs).
+            var size = window.InterfaceSize;
+            menu.Hide();
+            window.InterfaceSize = 1.25;
+            await Task.Delay(400);
+            menu.ShowAt(at);
+            await Task.Delay(500);
+            var scales = WindowScale.PopupScales();
+            if (window.CanResizeInterface && scales.Any(scale => Math.Abs(scale - window.Content.XamlRoot.RasterizationScale) > .01)) Fail($"a menu is drawn at {string.Join(", ", scales)} and the app at {window.Content.XamlRoot.RasterizationScale}");
+            window.InterfaceSize = size;
             shown["song menu"] = [menu.Items.Count, menu.Items.OfType<MenuFlyoutSubItem>().Sum(sub => sub.Items.Count)];
             menu.Hide();
             await Task.Delay(150);
