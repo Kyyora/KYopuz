@@ -3,6 +3,20 @@
 One part for each version, newest first: at most eight plain lines, about what you notice. The app's Updates page and the
 releases show these lines as they stand here. What is new in Kopuz itself is added to them by itself.
 
+## 1.0.0-beta.3
+
+### New
+- **All versions in one list**: Settings › Updates shows every version of KYopuz and of Kopuz with what was new in it, and lets you pick another one
+- **A soft haze from the cover** behind the app instead of the whole picture. The picture is still there: Settings › Appearance, "How the cover shows"
+
+### Better
+- **One Update button** that brings the newest KYopuz and Kopuz together, and plain words instead of programmers' notes
+- **The app's colour fits the cover**: it is the colour the cover has most of, no longer a tiny detail in it
+
+### Fixed
+- **Menus are sharp and as large as the rest of the app** when the interface size is not 100%: right-click menus, drop-down lists and tooltips
+- **New versions of Kopuz arrive by themselves again**, with the whole app and not only its music engine
+
 ## 1.0.0-beta.2
 
 ### New
