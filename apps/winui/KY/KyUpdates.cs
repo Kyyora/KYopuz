@@ -31,11 +31,8 @@ internal static class KyUpdates
         public readonly string Key = key, Name = name, Glyph = glyph;
         public Pair? Next;
         public Way Way = Way.Ask;
-        public string? Failed;
-
         public string Version(Pair of) => this == Mine ? KyVersion.Ours(of.Ours) : KyVersion.Kopuz(of.Kopuz);
 
-        public IReadOnlyList<string> News(Pair of) => this == Mine ? of.NewsOurs : of.NewsKopuz;
     }
 
     private static readonly Half Mine = new("kyopuz", "KYopuz", "\uE734"), Theirs = new("kopuz", "Kopuz", "\uE8D6");
@@ -46,13 +43,15 @@ internal static class KyUpdates
     private static readonly string WaysPath = Path.Combine(App.SettingsPath, "updates.json");
 
     private static Step _step;
-    private static Half? _busy;
-    private static string _doing = "";
+    private static string _doing = "", _getting = "";
     private static double? _share;
     private static string? _failed;
     private static DateTime? _checked;
     /// <summary>What runs, what starts next time, and what ran before.</summary>
-    private static Pair? _now, _ready, _previous;
+    private static Pair? _now = Own(), _ready, _previous;
+    /// <summary>The newest of both halves at once, and all there are.</summary>
+    private static Pair? _newest;
+    private static IReadOnlyList<KyVersions.Build> _all = [];
     private static string _waiting = "", _told = "";
     private static bool _noticed;
     private static DispatcherQueueTimer? _timer;
@@ -131,6 +130,10 @@ internal static class KyUpdates
         var here = Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
         var installed = List(status, "installed").Select(app => (Dir: Text(app, "dir"), Pair: Read(Child(app, "info"), Text(app, "id")))).ToList();
         Pair? Find(string id) => installed.FirstOrDefault(app => app.Pair.Id == id).Pair;
+        _all = [.. List(answer, "all").Select(one => new KyVersions.Build(Text(one, "id"), Text(one, "ours"), Text(one, "kopuz"),
+            DateTime.TryParse(Text(one, "published"), CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) ? day : null,
+            Child(one, "fits").ValueKind == JsonValueKind.True, [.. List(one, "news").Select(line => line.GetString() ?? "")]))];
+        _newest = Child(answer, "newest") is { ValueKind: JsonValueKind.Object } top ? Read(Child(top, "info"), Text(top, "id")) with { Size = Number(top, "size") } : null;
         var next = Find(Text(status, "current"));
         _now = installed.FirstOrDefault(app => string.Equals(Path.TrimEndingDirectorySeparator(app.Dir), here, StringComparison.OrdinalIgnoreCase)).Pair ?? next;
         _ready = next is not null && next.Id != _now?.Id ? next : null;
@@ -147,6 +150,17 @@ internal static class KyUpdates
             : "The last start failed, so this one runs without Lyrics+.", InfoBarSeverity.Warning, "Updates", Show, persistent: true);
     }
 
+    /// <summary>What this app is, from the file beside it: known without the helper and without the internet.</summary>
+    private static Pair? Own()
+    {
+        try
+        {
+            using var info = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "ky-app.json")));
+            return Read(info.RootElement, $"{Text(info.RootElement, "ours")}+{Text(info.RootElement, "kopuz")}");
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException) { return null; }
+    }
+
     private static Pair Read(JsonElement info, string id)
     {
         IReadOnlyList<string> Lines(string of) => List(Child(info, "news"), of).Select(line => line.GetString() ?? "").ToList();
@@ -156,11 +170,21 @@ internal static class KyUpdates
 
     // ---- What the buttons do ----
 
-    private static async Task UpdateAsync(Half half)
+    private static Task UpdateAsync(Half half) => half.Next is { } next ? GetAsync(next.Id, next.Name) : Task.CompletedTask;
+
+    /// <summary>One from the list. An older one is a step back, so it is asked about.</summary>
+    private static async Task PickAsync(KyVersions.Build pick)
     {
-        if (half.Next is not { } next || _step != Step.Idle) return;
-        foreach (var each in Halves) each.Failed = null;
-        (_busy, _doing, _share) = (half, "Downloading", null);
+        var name = $"KYopuz {KyVersion.Ours(pick.Ours)} on Kopuz {KyVersion.Kopuz(pick.Kopuz)}";
+        if (!await Dialogs.ConfirmAsync("Use this version?", $"{name} is fetched now and opens the next time you start. A copy of your library is saved first, and the version you have now stays on this PC.", "Use it")) return;
+        await GetAsync(pick.Id, name);
+    }
+
+    private static async Task GetAsync(string id, string name)
+    {
+        if (_step != Step.Idle) return;
+        (_failed, _getting, _doing, _share) = (null, name, "Downloading", null);
+        string? wrong = null;
         Go(Step.Working);
         try
         {
@@ -174,18 +198,21 @@ internal static class KyUpdates
                         break;
                     case "unpack": (_doing, _share) = ("Unpacking", null); break;
                     case "backup": (_doing, _share) = ("Saving a copy of your library", null); break;
-                    case "fail": half.Failed = "The update stopped: " + Text(line, "why"); break;
+                    case "fail": wrong = "The update stopped: " + Text(line, "why"); break;
                 }
                 Changed?.Invoke();
-            }, "update", "--id", next.Id);
+            }, "update", "--id", id);
         }
         catch (Exception error)
         {
-            half.Failed ??= "The update stopped: " + error.Message;
+            wrong ??= "The update stopped: " + error.Message;
         }
-        (_busy, _share) = (null, null);
+        _share = null;
         // Says what is ready now, and whether the other half still has something of its own.
         await CheckAsync(quiet: true);
+        if (wrong is null) return;
+        _failed = wrong;
+        Changed?.Invoke();
     }
 
     private static async Task BackAsync()
@@ -338,17 +365,56 @@ internal static class KyUpdates
             restart.IsEnabled = _step != Step.Working;
             if (_ready is { } next) Say(ready, "Ready for you: " + next.Name, "Restart to use it. The version you have now is kept, and so is a copy of your library.");
         });
-        foreach (var half in Halves) show.Add(Updater(body, half));
 
+        // One place that says where one stands, with one button for all of it.
+        var bar = new ProgressBar { Width = 140, VerticalAlignment = VerticalAlignment.Center };
+        var act = new Button { Content = "Update", MinWidth = 120, Style = Application.Current.Resources["AccentButtonStyle"] as Style };
+        act.Click += async (_, _) => { if (_newest is { } newest) await GetAsync(newest.Id, newest.Name); };
         var look = new Button { Content = "Check now", MinWidth = 120 };
         look.Click += async (_, _) => await CheckAsync(quiet: false);
-        var state = Card(body, "\uE895", look);
+        var state = Card(body, "\uE895", new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children = { bar, act, look } });
         show.Add(() =>
         {
+            var working = _step == Step.Working;
+            var have = _ready ?? _now;
+            var mine = have is null ? "" : have.Name;
+            var when = _checked is { } at ? $"Checked {(at.Date == DateTime.Today ? "today" : $"{at:M}")} at {at:t}." : "";
+            var (title, note) = !Here ? (mine.Length > 0 ? "You have " + mine : "Updates are off", "This start did not come from KYopuz's own icon, which does the updating. Open it from there.")
+                : working ? ("Getting " + _getting, _doing + (_share is { } share ? $" · {share * 100:0} %" : "…") + " You can go on listening.")
+                : _step == Step.Checking ? ("Looking for updates…", mine.Length > 0 ? "You have " + mine : "")
+                : _newest is { } newest ? ($"{Fresh(have, newest)} out", Parts(mine.Length > 0 ? "You have " + mine : "", newest.Size > 0 ? $"{newest.Size / 1048576.0:0} MB" : ""))
+                : _checked is not null ? ("You have the newest version", Parts(mine, when)) : (mine.Length > 0 ? "You have " + mine : "Not checked yet", "KYopuz looks for updates by itself every six hours.");
+            Say(state, title, _failed ?? note);
+            act.Visibility = Here && _newest is not null && !working ? Visibility.Visible : Visibility.Collapsed;
+            act.IsEnabled = _step == Step.Idle;
+            look.Visibility = working ? Visibility.Collapsed : Visibility.Visible;
             look.IsEnabled = Here && _step == Step.Idle;
-            Say(state, !Here ? "Updates are off" : _step == Step.Checking ? "Looking for updates…" : _checked is { } at ? $"Checked {(at.Date == DateTime.Today ? "today" : $"{at:M}")} at {at:t}" : "Not checked yet",
-                _failed ?? (!Here ? "This start did not come from KYopuz's own icon, which does the updating. Open it from there."
-                    : "KYopuz looks by itself every six hours. An update never interrupts the music."));
+            bar.Visibility = working ? Visibility.Visible : Visibility.Collapsed;
+            bar.IsIndeterminate = _share is null;
+            bar.Value = (_share ?? 0) * 100;
+        });
+        foreach (var half in Halves) show.Add(Updater(body, half));
+
+        // Built again only when what they show has changed.
+        void Versions(string head, Func<string> about, Action<StackPanel> fill)
+        {
+            Header(body, head);
+            var list = new StackPanel { Spacing = 6, Tag = head };
+            body.Children.Add(list);
+            string? drawn = null;
+            show.Add(() =>
+            {
+                if (about() is var now && now == drawn) return;
+                drawn = now;
+                fill(list);
+            });
+        }
+        Versions("All versions of KYopuz", () => $"{_now?.Id} {_ready?.Id} {_all.Count} {_step}",
+            list => KyVersions.Ours(list, _now?.Id ?? "", _ready?.Id ?? "", _all, Here && _step == Step.Idle, PickAsync));
+        Versions("All versions of Kopuz", () => $"{_now?.Id} {_newest?.Id}", list =>
+        {
+            var next = _newest is { } newest && newest.Kopuz != _now?.Kopuz ? newest : null;
+            KyVersions.Kopuz(list, _now?.Kopuz ?? "", next?.Kopuz ?? "", (next ?? _now)?.NewsKopuz ?? [], (next ?? _now)?.Notes ?? default);
         });
 
         Header(body, "If a new version gives you trouble");
@@ -379,11 +445,17 @@ internal static class KyUpdates
         look.Unloaded += (_, _) => Changed -= Show;
     }
 
-    /// <summary>One updater: its state with a button, how it may come, and what is new.</summary>
+    /// <summary>"KYopuz 1.0 beta 3 and Kopuz 1.4 (28 Dec) are", of which only the new ones.</summary>
+    private static string Fresh(Pair? have, Pair newest)
+    {
+        var names = Halves.Where(half => have is null || half.Version(newest) != half.Version(have)).Select(half => $"{half.Name} {half.Version(newest)}").ToList();
+        return names.Count > 1 ? string.Join(" and ", names) + " are" : (names.FirstOrDefault() ?? newest.Name) + " is";
+    }
+
+    /// <summary>One of the two halves: which one it is, how it may come, and itself alone when that can be had.</summary>
     private static Action Updater(StackPanel body, Half half)
     {
-        var bar = new ProgressBar { Width = 140, VerticalAlignment = VerticalAlignment.Center };
-        var act = new Button { Content = "Update", MinWidth = 120, Style = Application.Current.Resources["AccentButtonStyle"] as Style };
+        var act = new Button { Content = "Only this one", MinWidth = 120 };
         act.Click += async (_, _) => await UpdateAsync(half);
         var way = new ComboBox { MinWidth = 150, ItemsSource = new[] { "Ask me first", "Update by itself", "Don't look" }, SelectedIndex = (int)half.Way };
         way.SelectionChanged += (_, _) =>
@@ -392,54 +464,21 @@ internal static class KyUpdates
             half.Way = (Way)way.SelectedIndex;
             SaveWays();
         };
-        var card = Card(body, half.Glyph, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children = { bar, act, way } });
-        var news = Card(body, "\uE946", null);
-        // Kopuz's own notes, as cards: built again only when the version they are about changes.
-        var notes = new StackPanel { Spacing = 8 };
-        if (half == Theirs) body.Children.Add(notes);
-        string? notesFor = null;
+        var card = Card(body, half.Glyph, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children = { act, way } });
+        var what = half == Mine ? "The looks, Lyrics+ and the updates. Lyrics+ is part of it and updates with it." : "The player underneath, made by the Kopuz team.";
         return () =>
         {
-            var working = _step == Step.Working && _busy == half;
             var now = _ready ?? _now;
-            Say(card, now is null ? half.Name : half.Next is { } newer ? $"{half.Name} {half.Version(newer)} is out" : $"{half.Name} {half.Version(now)}",
-                half.Failed ?? (working ? _doing + (_share is { } share ? $" · {share * 100:0} %" : "…") + " You can go on listening."
-                : now is null ? "Not known yet"
-                : half.Next is { } next ? Parts($"You have {half.Version(now)}", next.Size > 0 ? $"{next.Size / 1048576.0:0} MB" : "", next.Together ? Along(half, next) : "")
+            // The button at the top brings the newest of both; here only what is something else.
+            var alone = half.Next is { Together: false } next && next.Id != _newest?.Id ? next : null;
+            Say(card, now is null ? half.Name : $"{half.Name} {half.Version(now)}",
+                alone is not null ? $"{half.Version(alone)} is out and can come without the other."
                 : half == Theirs && _waiting.Length > 0 ? $"Kopuz {KyVersion.Kopuz(_waiting)} is out, but it changed something KYopuz builds on. It comes as soon as that is fitted; yours goes on working."
-                : _checked is not null ? "You have the newest version." : ""));
-            act.Visibility = half.Next is not null && !working ? Visibility.Visible : Visibility.Collapsed;
+                : what);
+            act.Visibility = alone is not null && _step != Step.Working ? Visibility.Visible : Visibility.Collapsed;
             act.IsEnabled = Here && _step == Step.Idle;
-            bar.Visibility = working ? Visibility.Visible : Visibility.Collapsed;
-            bar.IsIndeterminate = _share is null;
-            bar.Value = (_share ?? 0) * 100;
             way.IsEnabled = Here;
-            var about = half.Next ?? now;
-            var lines = about is null ? [] : half.News(about);
-            var cards = false;
-            if (half == Theirs && (about?.Id ?? "") != notesFor)
-            {
-                notesFor = about?.Id ?? "";
-                notes.Children.Clear();
-                if (about is not null && KyNotes.Cards(about.Notes, (now ?? about).Kopuz) is { } drawn)
-                {
-                    notes.Children.Add(new TextBlock { Text = "What's new in Kopuz", Style = Application.Current.Resources["BodyStrongTextBlockStyle"] as Style, Margin = new Thickness(0, 20, 0, 4), Tag = "section-header" });
-                    notes.Children.Add(drawn);
-                }
-            }
-            if (half == Theirs) cards = notes.Children.Count > 0;
-            // With the notes there, the commit titles only add what came after the release: a nightly's.
-            var titles = lines.Count > 0 && (!cards || about!.Kopuz.Contains("nightly", StringComparison.OrdinalIgnoreCase));
-            news.Visibility = titles ? Visibility.Visible : Visibility.Collapsed;
-            if (about is not null) Say(news, cards ? "Since then" : $"New in {half.Name} {half.Version(about)}", string.Join("\n", lines.Select(line => "• " + line)));
         };
-    }
-
-    /// <summary>What else an update brings when there is none of its half alone.</summary>
-    private static string Along(Half half, Pair next)
-    {
-        var other = half == Mine ? Theirs : Mine;
-        return $"brings {other.Name} {other.Version(next)} along";
     }
 
     private static string Parts(params string[] parts) => string.Join(" · ", parts.Where(part => part.Length > 0));

@@ -293,6 +293,38 @@ pub fn offers(now: &Info, list: &[Release], failed: &[String]) -> (Option<Offer>
     (kopuz, ours)
 }
 
+/// One line of the Updates page's list of all versions.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct Listed {
+    pub id: String,
+    pub ours: Version,
+    pub kopuz: Version,
+    pub size: u64,
+    pub published: String,
+    /// Whether it can read the library as it is now.
+    pub fits: bool,
+    /// What is new in this KYopuz, for one the app that asks has never heard of.
+    pub news: Vec<String>,
+}
+
+/// Every version there is, newest first.
+fn listed(list: &[Release], lib_schema: Option<i64>) -> Vec<Listed> {
+    let mut all: Vec<Listed> = list
+        .iter()
+        .map(|r| Listed {
+            id: r.info.id(),
+            ours: r.info.ours.clone(),
+            kopuz: r.info.kopuz.clone(),
+            size: r.size,
+            published: r.published.clone(),
+            fits: lib_schema.is_none_or(|s| s <= r.info.schema),
+            news: r.info.news.ours.clone(),
+        })
+        .collect();
+    all.sort_by(|a, b| (&b.ours, &b.kopuz).cmp(&(&a.ours, &a.kopuz)));
+    all
+}
+
 // ---- install, activate, prune ---------------------------------------------
 
 /// Every file of the zip with its place under `dest`, or an error if one would land outside it.
@@ -728,6 +760,10 @@ pub fn check_cli() -> Result<()> {
         Ok(list) => (list, None),
         Err(e) => (Vec::new(), Some(short(&e))),
     };
+    let newest = now
+        .as_ref()
+        .and_then(|now| newest(&found, Some(&now.info), &st.failed))
+        .map(|r| Offer { id: r.info.id(), info: r.info.clone(), size: r.size, together: true });
     let (kopuz, ours) = now.map_or((None, None), |now| offers(&now.info, &found, &st.failed));
     let waiting = if error.is_none() { fetch_waiting() } else { None };
     println!(
@@ -736,6 +772,9 @@ pub fn check_cli() -> Result<()> {
             "status": status_json(&root),
             "kopuz": {"next": kopuz, "waiting": waiting},
             "kyopuz": {"next": ours},
+            // The newest of both at once.
+            "newest": newest,
+            "all": listed(&found, backup::nightly_schema()),
             "error": error,
         }))?
     );
@@ -763,7 +802,13 @@ pub fn update(root: &Path, id: Option<&str>, local: Option<(&Path, &Path)>, say:
         let now = st.current.as_deref().and_then(|c| app(root, c)).map(|a| a.info);
         let list = fetch_releases()?;
         let pick = match id {
-            Some(id) => Some(list.iter().find(|r| r.info.id() == id).with_context(|| format!("{id} is not on GitHub"))?),
+            Some(id) => {
+                let r = list.iter().find(|r| r.info.id() == id).with_context(|| format!("{id} is not on GitHub"))?;
+                if backup::nightly_schema().is_some_and(|s| s > r.info.schema) {
+                    bail!("this version is too old to read your library");
+                }
+                Some(r)
+            }
             None => newest(&list, now.as_ref(), &st.failed),
         };
         let Some(r) = pick else {
@@ -1515,6 +1560,24 @@ mod tests {
         // Test versions of ours stay with those who run one.
         assert_eq!(asked("1.0.0+1.3.0", &["1.1.0-beta.1+1.3.0"], &[]).1, "-");
         assert_eq!(asked("1.1.0-beta.1+1.3.0", &["1.1.0-beta.2+1.3.0", "1.1.0+1.3.0"], &[]).1, "1.1.0+1.3.0");
+    }
+
+    #[test]
+    fn the_list_is_newest_first_and_says_what_can_read_the_library() {
+        let list: Vec<Release> = ["1.0.0-beta.1+1.3.0-nightly.20261224", "1.0.0-beta.2+1.4.0-nightly.20261227", "1.0.0-beta.2+1.4.0-nightly.20261224"]
+            .iter()
+            .enumerate()
+            .map(|(at, id)| {
+                let mut r = release(id);
+                r.info.schema = 10 * at as i64;
+                r
+            })
+            .collect();
+        let all = listed(&list, Some(10));
+        let ids: Vec<&str> = all.iter().map(|l| l.id.as_str()).collect();
+        assert_eq!(ids, ["1.0.0-beta.2+1.4.0-nightly.20261227", "1.0.0-beta.2+1.4.0-nightly.20261224", "1.0.0-beta.1+1.3.0-nightly.20261224"]);
+        assert_eq!(all.iter().map(|l| l.fits).collect::<Vec<_>>(), [true, true, false]);
+        assert!(listed(&list, None).iter().all(|l| l.fits));
     }
 
     #[test]

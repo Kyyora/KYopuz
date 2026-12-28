@@ -1,57 +1,36 @@
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Media;
 
 namespace Kopuz.KY;
 
 /// <summary>
-/// Kopuz's own release notes on the Updates page: one card a release, with its summary, its highlights and its fixes.
-/// They come in the version's own package (kyopuz/build/kopuz-notes.ps1 tidies them at build time), so nothing is
-/// fetched here. Whatever the notes hold that this does not know is left out, never an error.
+/// Kopuz's own release notes on the Updates page: a release's summary, its highlights and its fixes, and the pieces all
+/// that is new is written with. They come in the version's own package (kyopuz/build/kopuz-notes.ps1 tidies them at
+/// build time), so nothing is fetched here. Whatever the notes hold that this does not know is left out, never an error.
 /// </summary>
-internal static partial class KyNotes
+internal static class KyNotes
 {
     /// <summary>How many highlights show before "Show all".</summary>
     private const int Shown = 3;
 
-    /// <summary>The cards for `notes` (an array, newest first), or null when there is nothing to show.</summary>
-    public static StackPanel? Cards(JsonElement notes, string haveKopuz)
+    /// <summary>What one release says: its summary, its highlights and its fixes.</summary>
+    public static StackPanel Body(JsonElement note)
     {
-        if (notes.ValueKind != JsonValueKind.Array) return null;
-        var have = Number(haveKopuz);
-        var panel = new StackPanel { Spacing = 8 };
-        foreach (var note in notes.EnumerateArray())
-            if (Card(note, have) is { } card) panel.Children.Add(card);
-        return panel.Children.Count > 0 ? panel : null;
+        var body = new StackPanel { Spacing = 10 };
+        if (Text(note, "summary") is { Length: > 0 } summary) body.Children.Add(Faint(Words(summary, "BodyTextBlockStyle")));
+        foreach (var section in List(note, "sections")) Section(body, section);
+        return body;
     }
 
-    private static Border? Card(JsonElement note, Version? have)
+    /// <summary>The heading over a few lines.</summary>
+    public static TextBlock Head(string text)
     {
-        var version = Text(note, "version");
-        var summary = Text(note, "summary");
-        var sections = List(note, "sections").ToList();
-        if (version.Length == 0 || (summary.Length == 0 && sections.Count == 0)) return null;
-        var number = Number(version);
-        var ours = have is not null && number is not null && number <= have;
-
-        var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
-        head.Children.Add(Words($"Kopuz {Short(version)}", "SubtitleTextBlockStyle"));
-        if (DateTime.TryParse(Text(note, "date"), out var day))
-            head.Children.Add(Faint(Words(day.ToString("d MMMM yyyy"), "CaptionTextBlockStyle")));
-        head.Children.Add(Pill(ours ? "You have this" : "Comes with the update", strong: !ours));
-        foreach (var child in head.Children) ((FrameworkElement)child).VerticalAlignment = VerticalAlignment.Center;
-
-        var body = new StackPanel { Spacing = 10 };
-        body.Children.Add(head);
-        if (summary.Length > 0) body.Children.Add(Faint(Words(summary, "BodyTextBlockStyle")));
-        foreach (var section in sections) Section(body, section);
-        return new Border
-        {
-            Style = Application.Current.Resources["Card"] as Style, Padding = new Thickness(20, 16, 20, 16),
-            CornerRadius = new CornerRadius(4), Child = body, Tag = $"Kopuz {version} {summary}",
-        };
+        var head = Faint(Words(text.ToUpperInvariant(), "CaptionTextBlockStyle"), strong: true);
+        head.Margin = new Thickness(0, 6, 0, 0);
+        return head;
     }
 
     /// <summary>A section: items with a title are highlights (a mark, the title, a line under it); the rest a list.</summary>
@@ -62,7 +41,7 @@ internal static partial class KyNotes
         if (items.Count == 0) return;
         var name = Text(section, "name");
         var titled = items.Count(item => item.Title.Length > 0) * 2 >= items.Count;
-        body.Children.Add(Faint(Words((name.Length > 0 ? name : "More").ToUpperInvariant(), "CaptionTextBlockStyle"), strong: true));
+        body.Children.Add(Head(name.Length > 0 ? name : "More"));
         var first = new StackPanel { Spacing = titled ? 10 : 4 };
         var rest = new StackPanel { Spacing = titled ? 10 : 4, Visibility = Visibility.Collapsed };
         var open = titled ? Shown : 0;   // a plain list is folded away whole: fixes are many and short
@@ -96,19 +75,24 @@ internal static partial class KyNotes
         return grid;
     }
 
-    private static Grid Bullet(string text)
+    /// <summary>A line of a list; what stands between ** and ** is strong.</summary>
+    public static Grid Bullet(string text)
     {
         var grid = new Grid { ColumnSpacing = 10 };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.ColumnDefinitions.Add(new ColumnDefinition());
         grid.Children.Add(Dot(5, Accent()));
-        var words = Faint(Words(text, "BodyTextBlockStyle"));
+        var words = Faint(Words("", "BodyTextBlockStyle"));
+        var pieces = text.Split("**");
+        for (var i = 0; i < pieces.Length; i++)
+            if (pieces[i].Length > 0)
+                words.Inlines.Add(i % 2 == 0 ? new Run { Text = pieces[i] } : new Run { Text = pieces[i], FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = global::Kopuz.Theme.Brush("TextFillColorPrimaryBrush") });
         Grid.SetColumn(words, 1);
         grid.Children.Add(words);
         return grid;
     }
 
-    private static Border Pill(string text, bool strong) => new()
+    public static Border Pill(string text, bool strong) => new()
     {
         CornerRadius = new CornerRadius(10), Padding = new Thickness(9, 2, 9, 3),
         Background = strong ? Accent() : global::Kopuz.Theme.Brush("SubtleFillColorSecondaryBrush"),
@@ -119,13 +103,13 @@ internal static partial class KyNotes
         }),
     };
 
-    private static TextBlock Words(string text, string style) => UiText.Skip(new TextBlock
+    public static TextBlock Words(string text, string style) => UiText.Skip(new TextBlock
     {
         Text = text, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true,
         Style = Application.Current.Resources[style] as Style,
     });
 
-    private static TextBlock Faint(TextBlock words, bool strong = false)
+    public static TextBlock Faint(TextBlock words, bool strong = false)
     {
         words.Foreground = global::Kopuz.Theme.Brush(strong ? "TextFillColorTertiaryBrush" : "TextFillColorSecondaryBrush");
         if (strong) { words.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold; words.CharacterSpacing = 40; }
@@ -134,22 +118,11 @@ internal static partial class KyNotes
 
     private static Brush Accent() => global::Kopuz.Theme.Brush("AccentFillColorDefaultBrush");
 
-    /// <summary>"1.4.0" as people say it: 1.4.</summary>
-    private static string Short(string version) => ShortRx().Replace(version, "$1");
-
-    private static Version? Number(string of) => NumberRx().Match(of) is { Success: true } m ? new Version(int.Parse(m.Groups[1].Value), int.Parse(m.Groups[2].Value), int.Parse(m.Groups[3].Value)) : null;
-
-    private static string Text(JsonElement of, string name) =>
+    public static string Text(JsonElement of, string name) =>
         of.ValueKind == JsonValueKind.Object && of.TryGetProperty(name, out var found) && found.ValueKind == JsonValueKind.String ? found.GetString()?.Trim() ?? "" : "";
 
     private static IEnumerable<JsonElement> List(JsonElement of, string name) =>
         of.ValueKind == JsonValueKind.Object && of.TryGetProperty(name, out var found) && found.ValueKind == JsonValueKind.Array ? found.EnumerateArray() : [];
-
-    [GeneratedRegex(@"^(\d+)\.(\d+)\.(\d+)")]
-    private static partial Regex NumberRx();
-
-    [GeneratedRegex(@"^(\d+\.\d+)\.0$")]
-    private static partial Regex ShortRx();
 
     /// <summary>A small round mark, as a list's bullet.</summary>
     private static Border Dot(double size, Brush fill) => new()

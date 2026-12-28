@@ -71,6 +71,9 @@ if ($Since) {
 }
 # Kopuz's own release notes, for the cards on the Updates page (kopuz-notes.ps1; empty when GitHub can't say).
 $notes = & "$here\kopuz-notes.ps1" -Tag $Tag -Since $Since | ConvertFrom-Json -NoEnumerate
+# All of them, and our own, for the list of versions there; a file of its own, as a release's text has no room for it.
+Copy-Item "$repo\kyopuz\CHANGELOG.md" "$app\kyopuz-versions.md"
+& "$here\kopuz-notes.ps1" -Tag $Tag -All -Most 15 | Set-Content "$app\kopuz-versions.json" -Encoding utf8NoBOM
 # From us: this version's part of the changelog.
 $part = ((Get-Content "$repo\kyopuz\CHANGELOG.md" -Raw) -split '(?m)^## ' | Where-Object { $_ -match "^$([regex]::Escape($version.ours))(\s|$)" } | Select-Object -First 1)
 if (-not $part) { Stop-Build "CHANGELOG.md says nothing about $($version.ours)" }
@@ -137,7 +140,7 @@ if (-not $NoTest -and -not $Quick) {
         Remove-Item "$src\apps\winui\obj", "$src\apps\winui\bin" -Recurse -Force -ErrorAction Ignore
         $reason = Publish-App $native $set
         if (-not $reason) {
-            foreach ($f in 'kopuzd.exe', 'kopuzctl.exe', 'ky-app.json', 'KYopuz.exe', 'lyrics-plus', 'LICENSE', 'THIRD-PARTY.md') { Copy-Item "$app\$f" $native -Recurse }
+            foreach ($f in 'kopuzd.exe', 'kopuzctl.exe', 'ky-app.json', 'KYopuz.exe', 'lyrics-plus', 'LICENSE', 'THIRD-PARTY.md', 'kyopuz-versions.md', 'kopuz-versions.json') { Copy-Item "$app\$f" $native -Recurse }
             foreach ($look in $looks) { if (-not $reason) { $reason = Compare-App $app $first[$look] $native $look } }
         }
     } catch { $reason = "$_" }

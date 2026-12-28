@@ -1,10 +1,10 @@
 # What Kopuz itself says is new: the notes of its own releases on GitHub, tidied into parts the app draws as cards.
 #   pwsh kyopuz/build/kopuz-notes.ps1 -Tag v1.4.0-nightly.20261224 [-Since v1.3.0-nightly.20261224]
 # Only full releases have notes (a nightly has none). Given are the newest full release that is in -Tag, and those
-# that came after -Since, at most three, newest first. A nightly carries the number of the release before it, so
+# that came after -Since, at most three, newest first. -All: every one up to -Tag, for the app's list of versions. A nightly carries the number of the release before it, so
 # "in -Tag" is "its number is not above -Tag's". Nothing here may stop a build: when GitHub can't be reached or the
 # notes look different one day, the answer is an empty list and the app shows Kopuz's commit titles as before.
-param([Parameter(Mandatory)][string]$Tag, [string]$Since = '', [int]$Most = 3)
+param([Parameter(Mandatory)][string]$Tag, [string]$Since = '', [int]$Most = 3, [switch]$All)
 $ErrorActionPreference = 'Stop'
 
 function Get-Number([string]$Of) { if ($Of -match '^v?(\d+)\.(\d+)\.(\d+)') { [version]"$($Matches[1]).$($Matches[2]).$($Matches[3])" } }
@@ -51,6 +51,7 @@ try {
     if ($LASTEXITCODE) { return '[]' }
     $in = @($releases | Where-Object { ($n = Get-Number $_.tagName) -and $n -le $top } | Sort-Object { Get-Number $_.tagName } -Descending)
     $chosen = @($in | Select-Object -First 1) + @($in | Select-Object -Skip 1 | Where-Object { $from -and (Get-Number $_.tagName) -gt $from })
+    if ($All) { $chosen = $in }
     $notes = foreach ($r in $chosen | Select-Object -First $Most) {
         $body = gh release view $r.tagName -R Kopuz-org/kopuz --json body -q .body
         if ($LASTEXITCODE -or -not $body) { continue }

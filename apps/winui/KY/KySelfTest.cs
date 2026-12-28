@@ -78,7 +78,14 @@ internal static partial class KySelfTest
             {
                 SettingsPage.KyShow("Updates");
                 await Task.Delay(700);
-                if (window.KyPage is not SettingsPage) Fail("the Updates tab did not open");
+                if (window.KyPage is not SettingsPage { KyBody: { } updates }) Fail("the Updates tab did not open");
+                else
+                    foreach (var list in updates.Children.OfType<StackPanel>().Where(list => list.Tag is string).ToArray())
+                    {
+                        if (KyVersions.Unfold(list) == 0 && File.Exists(Path.Combine(AppContext.BaseDirectory, "kopuz-versions.json"))) Fail($"{list.Tag}: none are listed");
+                        await Task.Delay(300);
+                        shown[$"settings, {list.Tag}"] = Count(list);
+                    }
                 foreach (var tab in new[] { "Library", "Appearance" })
                 {
                     SettingsPage.KyShow(tab);
@@ -121,7 +128,8 @@ internal static partial class KySelfTest
                 return Task.CompletedTask;
             });
             using (var sample = System.Text.Json.JsonDocument.Parse(KyNotes.Sample))
-                if (KyNotes.Cards(sample.RootElement, "1.4.0-nightly.20261224") is not { Children.Count: 1 }) Fail("Kopuz's notes are not drawn");
+                if (KyNotes.Body(sample.RootElement[0]) is not { Children.Count: > 4 }) Fail("Kopuz's notes are not drawn");
+            if (KyVersions.Parse("# x\n\n## 1.1.0\n\n### New\n- **One**: a\n- Two\n\n## 1.0.0-beta.2\n- Three\n") is not [{ Version: "1.1.0", Sections: [{ Lines.Count: 2 }] }, { Version: "1.0.0-beta.2" }]) Fail("our notes are not read");
             Names(shown);
             await HandsAsync(window, song, shown);
             if (!window.KyBackdropWorks) Fail("the cover background does not work");
