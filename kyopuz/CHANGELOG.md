@@ -3,6 +3,17 @@
 One part for each version, newest first: at most eight plain lines, about what you notice. The app's Updates page and the
 releases show these lines as they stand here. What is new in Kopuz itself is added to them by itself.
 
+## 1.0.0-beta.6
+
+### Better
+- **No more hitch when the song changes**: the window used to stand still for up to half a second at every song, because it was painted anew from scratch. Now only its colours change
+- **Words stay readable on bright covers**: a white or loud cover behind the app is toned down as far as the words need it, and dark covers stay as they are. Small grey words are clearer too
+
+### Fixed
+- **Closing the window no longer crashes the app** when "Keep running in the notification area" is on
+- **Switches in the Legacy looks turn off again**: a click while the mouse moved a tiny bit turned them back at once
+- **A crash when a menu or a tooltip closed under a moving mouse**, a fault in Windows' own part of the app
+
 ## 1.0.0-beta.5
 
 ### Better
