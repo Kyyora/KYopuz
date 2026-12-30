@@ -379,14 +379,14 @@ public sealed partial class MainWindow : Window
         RefreshTray();
         _nowPlaying?.SetWindowVisible(false);
         Art.Trim(8 * 1024 * 1024);
-        AppWindow.Hide();
+        KY.KyTray.Hide(AppWindow);
         SyncTaskbarClock();
     }
 
     private void ToggleFromTray()
     {
         if (AppWindow.IsVisible && AppWindow.Presenter is not OverlappedPresenter { State: OverlappedPresenterState.Minimized })
-            AppWindow.Hide();
+            KY.KyTray.Hide(AppWindow);
         else
             ShowFromTray();
     }
@@ -723,7 +723,7 @@ public sealed partial class MainWindow : Window
             if (!cts.IsCancellationRequested && _look == Look.Kopuz && Session.Config?.Theme == mode)
             {
                 if (palette is not null) Palette.Live = palette;
-                ApplyTheme(force: true);
+                ApplyTheme();
             }
         }
         catch (Exception error) when (error is OperationCanceledException or ObjectDisposedException)
@@ -770,9 +770,11 @@ public sealed partial class MainWindow : Window
             };
             var accentColor = _colors.GetColorValue(UIColorType.Accent);
             var hcScheme = highContrast ? _accessibility.HighContrastScheme : "";
-            var key = $"{palette?.Name}|{palette?.GetHashCode()}|{dark}|{requested}|{highContrast}|{accentColor}|{hcScheme}";
+            var key = $"{palette?.Name}|{palette?.GetHashCode()}|{dark}|{requested}|{highContrast}|{accentColor}|{hcScheme}|{KY.KyGround.Key}";
             if (!force && key == _appliedKey) return;
             _appliedKey = key;
+            if (!force && KyRecolour(palette, dark, requested)) return;
+            _kyPainted = palette is not null;
 
             global::Kopuz.Theme.Fill(Root.Resources, palette, dark, notify: false);
             if (palette is null && !highContrast)

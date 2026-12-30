@@ -2,8 +2,9 @@
 # (KySelfTest.cs in the app). Prints the app's report; exit 0 only when nothing was wrong.
 #   pwsh kyopuz/build/selftest.ps1 -App <folder with Kopuz.exe and kopuzd.exe> [-Look <one of looks.txt>] [-Out folder]
 # -Lyrics: with our helper and Lyrics+ from the same folder, so that Lyrics+ has to come up as well.
+# -Music: a folder of songs to use instead of the ones made here.
 # -Measure: gives what it took as an object (start, pages, processor time, memory) and never fails.
-param([Parameter(Mandatory)][string]$App, [string]$Look = 'kopuz', [string]$Out = '', [int]$Seconds = 120, [switch]$Measure, [switch]$Lyrics, [string]$Trace = '')
+param([Parameter(Mandatory)][string]$App, [string]$Look = 'kopuz', [string]$Out = '', [int]$Seconds = 240, [switch]$Measure, [switch]$Lyrics, [string]$Trace = '', [string]$Music = '')
 $ErrorActionPreference = 'Stop'
 $App = (Resolve-Path $App).Path
 $box = Join-Path ([IO.Path]::GetTempPath()) "kyopuz-selftest-$PID"
@@ -15,11 +16,11 @@ $settings = Join-Path $box 'settings.toml'; Set-Content $settings "music_directo
 
 # A moment of silence with the tags and the cover a song has: enough for rows, an album page and an artist page.
 $cover = [Convert]::FromBase64String('iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAdUlEQVR42u3PMRHAMAwEsAILEoPobBCdA6JzQBRWMbxn3YmArq9WpkM7dDKXgICAgICAgICAgMA48NbKdGiHTkZAQEBAQEBAQEBAYB54amU6tEMnIyAgICAgICAgICAwD9y1Mh3aoZMREBAQEBAQEBAQEBgHfq/54Tz8eDQTAAAAAElFTkSuQmCC')
-function Write-Song([string]$Path, [string]$Title, [string]$Artist, [string]$Album, [double]$Long = 4) {
+function Write-Song([string]$Path, [string]$Title, [string]$Artist, [string]$Album, [double]$Long = 4, [byte[]]$Picture = $cover) {
     $rate = 8000; $data = [byte[]]::new([int]($rate * $Long) * 2); $ascii = [Text.Encoding]::ASCII
     $size = { param([int]$n, [int]$bits) foreach ($i in 3..0) { [byte](($n -shr ($i * $bits)) -band ((1 -shl $bits) - 1)) } }   # ID3 writes its numbers the other way round
     $id3 = [Collections.Generic.List[byte]]::new()
-    foreach ($part in @('TIT2', (@([byte]0) + $ascii.GetBytes($Title))), @('TPE1', (@([byte]0) + $ascii.GetBytes($Artist))), @('TALB', (@([byte]0) + $ascii.GetBytes($Album))), @('APIC', (@([byte]0) + $ascii.GetBytes("image/png`0") + @([byte]3, [byte]0) + $cover))) {
+    foreach ($part in @('TIT2', (@([byte]0) + $ascii.GetBytes($Title))), @('TPE1', (@([byte]0) + $ascii.GetBytes($Artist))), @('TALB', (@([byte]0) + $ascii.GetBytes($Album))), @('APIC', (@([byte]0) + $ascii.GetBytes("image/png`0") + @([byte]3, [byte]0) + $Picture))) {
         $id3.AddRange($ascii.GetBytes($part[0])); $id3.AddRange([byte[]](& $size $part[1].Count 8)); $id3.AddRange([byte[]](0, 0)); $id3.AddRange([byte[]]$part[1])
     }
     [byte[]]$id3 = ($ascii.GetBytes('ID3') + [byte[]](3, 0, 0) + [byte[]](& $size $id3.Count 7) + $id3.ToArray()); if ($id3.Length % 2) { $id3 += [byte]0 }
@@ -39,16 +40,25 @@ function Write-Song([string]$Path, [string]$Title, [string]$Artist, [string]$Alb
         $file.Write($ascii.GetBytes('id3 ')); $file.Write([int]$id3.Length); $file.Write($id3)
     } finally { $file.Dispose() }
 }
+# Covers no words can be read on as they are: white, half white and half black, loud colours; and a dark one.
+Add-Type -AssemblyName System.Drawing
+$covers = foreach ($two in @('White', 'White'), @('White', 'Black'), @('Yellow', 'Cyan'), @('#101014', '#303040')) {
+    $sheet = [Drawing.Bitmap]::new(400, 400); $pen = [Drawing.Graphics]::FromImage($sheet); $png = [IO.MemoryStream]::new()
+    $pen.Clear([Drawing.ColorTranslator]::FromHtml($two[0])); $pen.FillRectangle([Drawing.SolidBrush]::new([Drawing.ColorTranslator]::FromHtml($two[1])), 200, 0, 200, 400)
+    $sheet.Save($png, [Drawing.Imaging.ImageFormat]::Png); $pen.Dispose(); $sheet.Dispose(); , $png.ToArray()
+}
+if (-not $Music) {
 1..3 | ForEach-Object { Write-Song (Join-Path $box "Music\song$_.wav") "Song $_" 'Test Artist' 'Test Album' }
 # More than one page of each: the lists bring the rest as they are scrolled.
-1..150 | ForEach-Object { Write-Song (Join-Path $box "Music\more$_.wav") "Track $_" "Artist $([int][math]::Ceiling($_ / 2))" "Record $([int][math]::Ceiling($_ / 2))" 0.2 }
+1..150 | ForEach-Object { $record = [int][math]::Ceiling($_ / 2); Write-Song (Join-Path $box "Music\more$_.wav") "Track $_" "Artist $record" "Record $record" 0.2 $covers[$record % 4] }
+}
 
 $pipe = "\\.\pipe\kyopuz-selftest-$PID"
 $set = @{
     USERPROFILE = $box; APPDATA = "$box\AppData\Roaming"; LOCALAPPDATA = "$box\AppData\Local"; TEMP = "$box\AppData\Local\Temp"; TMP = "$box\AppData\Local\Temp"
     KOPUZ_SOCKET = $pipe; KOPUZD = "$App\kopuzd.exe"; KOPUZ_WINDOW_LOG = '1'
     KOPUZ_CONFIG_PATH = $settings
-    KYOPUZ_SELFTEST = $report; KYOPUZ_SELFTEST_MUSIC = "$box\Music"; KYOPUZ_PROGRAM = $null; KYOPUZ_HOME = $null; KYOPUZ_DATA = $null
+    KYOPUZ_SELFTEST = $report; KYOPUZ_SELFTEST_MUSIC = $(if ($Music) { (Resolve-Path $Music).Path } else { "$box\Music" }); KYOPUZ_PROGRAM = $null; KYOPUZ_HOME = $null; KYOPUZ_DATA = $null
 }
 if ($Lyrics) {
     $own = Join-Path $box 'kyopuz'; New-Item -ItemType Directory -Force "$own\app" | Out-Null
@@ -105,7 +115,7 @@ if ($Measure) {
     $log = "$logs\logs\winui.log"; if (-not (Test-Path $log)) { $log = Get-ChildItem $box -Recurse -Filter winui.log -ErrorAction Ignore | Select-Object -First 1 -ExpandProperty FullName }
     $at = { param($what) $line = Get-Content $log | Where-Object { $_ -like "*$what*" } | Select-Object -First 1; if ($line) { [int]([DateTime]::Parse($line.Split(' ')[0], $null, 'RoundtripKind') - $process.StartTime.ToUniversalTime()).TotalMilliseconds } }
     $said = if (Test-Path $report) { Get-Content $report -Raw | ConvertFrom-Json } else { $null }
-    [pscustomobject]@{ ok = $said.ok; launch = & $at ' launch '; window = & $at 'window ready'; service = & $at 'daemon connected=True'; cpu = [int]$used; peak = [int]($peak / 1MB); end = [int]($last / 1MB); set = [int]($set / 1MB); pages = [int]($said.ms.PSObject.Properties | Where-Object Name -NotLike 'Lyrics+*' | Measure-Object Value -Sum).Sum; ms = $said.ms; compiled = $said.compiled; heap = $said.heap; shown = $said.shown; missed = $said.missed; wrong = $said.wrong }
+    [pscustomobject]@{ ok = $said.ok; launch = & $at ' launch '; window = & $at 'window ready'; service = & $at 'daemon connected=True'; cpu = [int]$used; peak = [int]($peak / 1MB); end = [int]($last / 1MB); set = [int]($set / 1MB); pages = [int]($said.ms.PSObject.Properties | Where-Object Name -NotLike 'Lyrics+*' | Measure-Object Value -Sum).Sum; ms = $said.ms; compiled = $said.compiled; heap = $said.heap; shown = $said.shown; lag = $said.lag; missed = $said.missed; wrong = $said.wrong }
     Remove-Item $box -Recurse -Force -ErrorAction Ignore
     exit 0
 }

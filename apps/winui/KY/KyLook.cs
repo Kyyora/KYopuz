@@ -176,7 +176,10 @@ internal static class KyLook
             bg = Mix(raised, accent, .04);
             raised = Mix(bg, text, .10);
         }
-        Color Reads(string token) => Theme.ReadableOn(Theme.ReadableOn(Palette.Parse(token), bg), raised);
+        // The words have to be readable on the brightest spot a cover may have behind them as well (KyGround.cs).
+        var hard = KyGround.Hardest(bg, palette.Dark);
+        Color Reads(string token) => Clear(Palette.Parse(token));
+        Color Clear(Color color) => Theme.ReadableOn(Theme.ReadableOn(Theme.ReadableOn(color, bg), raised), hard);
         var muted = Reads(palette.TextMuted);
         var dim = Reads(palette.Surface);
         Color Ink(double share) => Color.FromArgb((byte)Math.Round(255 * share), text.R, text.G, text.B);
@@ -191,6 +194,12 @@ internal static class KyLook
         {
             foreach (var key in keys) themed[key] = new SolidColorBrush(color);
         }
+        // Half-clear ink as thin as wanted, or as thick as it takes to be read there.
+        Color Words(double share, double ratio)
+        {
+            while (share < 1 && Theme.Contrast(Over(hard, Ink(share)), hard) < ratio) share += .02;
+            return Ink(Math.Min(1, share));
+        }
 
         // The window's own layers: side columns and both bars let 60 % of the cover through.
         Set(bg, "KyTitleRow", "KyGround");
@@ -200,14 +209,14 @@ internal static class KyLook
         Set(Ground(.54), "KyCard");
         Set(Ground(.49), "KyStrip");
         Set(Over(Ground(.54), Ink(.025)), "KyCardOdd");
-        Set(Ink(.65), "KyCaption");
+        Set(Words(.65, 5.4), "KyCaption");
         Set(muted, "KySwitchOff");
         Set(raised, "KyRaised");
         Set(tone ?? Over(raised, Color.FromArgb(41, accent.R, accent.G, accent.B)), "KyTone");
         Set(Over(Ground(.62), Ink(.04)), "KyContainer");
         Set(Ink(.05), "KyFill", "KyHairline");
         Set(Ink(.10), "KyLit", "KyEdge");
-        Set(Ink(.50), "KyFaint");
+        Set(Words(.50, 4.6), "KyFaint");
         Set(Ink(.90), "KyStrong");
         Set(Color.FromArgb(31, accent.R, accent.G, accent.B), "KyPlaying");
 
@@ -215,7 +224,7 @@ internal static class KyLook
         Set(Ground(.55), "SmokeFillColorDefaultBrush");
         Set(muted, "TextFillColorSecondaryBrush");
         Set(dim, "TextFillColorTertiaryBrush");
-        Set(Ink(.50), "TextControlPlaceholderForeground", "TextControlPlaceholderForegroundPointerOver", "TextControlPlaceholderForegroundFocused");
+        Set(Words(.50, 4.6), "TextControlPlaceholderForeground", "TextControlPlaceholderForegroundPointerOver", "TextControlPlaceholderForegroundFocused");
         Set(Ink(.05), "CardBackgroundFillColorDefaultBrush", "LayerFillColorAltBrush", "ControlFillColorDefaultBrush", "TextControlBackground",
             "DividerStrokeColorDefaultBrush", "ButtonBackground", "ComboBoxBackground", "ToggleButtonBackground", "DropDownButtonBackground");
         Set(Ink(.08), "TextControlBackgroundPointerOver", "TextControlBackgroundFocused", "ControlFillColorInputActiveBrush");
@@ -242,7 +251,7 @@ internal static class KyLook
         Set(muted, "ComboBoxDropDownGlyphForeground", "ComboBoxDropDownGlyphForegroundFocused", "ComboBoxDropDownGlyphForegroundFocusedPressed",
             "DropDownButtonForegroundSecondary", "DropDownButtonForegroundSecondaryPointerOver", "DropDownButtonForegroundSecondaryPressed");
         Set(text, "ComboBoxForeground", "ComboBoxForegroundFocused", "ComboBoxForegroundFocusedPressed", "ComboBoxForegroundPointerOver", "ComboBoxForegroundPressed");
-        Set(accent, "AccentTextFillColorPrimaryBrush", "AccentTextFillColorTertiaryBrush", "TextControlBorderBrushFocused", "ToggleButtonForegroundChecked",
+        Set(Clear(accent), "AccentTextFillColorPrimaryBrush", "AccentTextFillColorTertiaryBrush", "TextControlBorderBrushFocused", "ToggleButtonForegroundChecked",
             "ToggleButtonForegroundCheckedPointerOver", "ToggleButtonForegroundCheckedPressed", "HyperlinkButtonForeground");
         Set(soft, "AccentFillColorSecondaryBrush", "AccentButtonBackgroundPointerOver", "AccentTextFillColorSecondaryBrush", "HyperlinkButtonForegroundPointerOver");
         Set(alt, "AccentFillColorTertiaryBrush", "AccentButtonBackgroundPressed", "HyperlinkButtonForegroundPressed");

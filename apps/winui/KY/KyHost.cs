@@ -361,6 +361,7 @@ namespace Kopuz.KY.Lyrics
             root.SizeChanged += (_, _) => window.DispatcherQueue.TryEnqueue(() => Guard("room", Room));
             Reach.Listen(_session, "ConfigChanged", () => window.DispatcherQueue.TryEnqueue(() => Guard("theme", Paint)));
             root.ActualThemeChanged += (_, _) => window.DispatcherQueue.TryEnqueue(() => Guard("theme", Paint));
+            global::Kopuz.Theme.Changed += () => window.DispatcherQueue.TryEnqueue(() => Guard("theme", Paint));
             if (_daemon is INotifyPropertyChanged daemon)
                 daemon.PropertyChanged += (_, args) =>
                 {

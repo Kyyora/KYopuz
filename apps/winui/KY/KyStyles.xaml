@@ -596,7 +596,13 @@
         </Setter>
     </Style>
 
-    <!-- The old app's switch: both words beside each other, the chosen one on a lit ground. Only the other half can be pressed. -->
+    <!--
+        The old app's switch: both words beside each other, the chosen one on a lit ground. Only the other half can be pressed:
+        a cover lies on the chosen one. The part that takes the press stays where it is; when it moved with the choice it left
+        the mouse during a press. WinUI also takes a press in which the mouse moves for a drag of the knob, and a drag past the
+        middle turns the switch a second time, back to what it was. So there is a knob that can't be seen, with a way so long
+        that a hand never gets to its middle.
+    -->
     <Style x:Key="KyWords" TargetType="ToggleSwitch" BasedOn="{StaticResource KySwitch}">
         <Setter Property="Template">
             <Setter.Value>
@@ -630,22 +636,24 @@
                                 <VisualState x:Name="Dragging" />
                                 <VisualState x:Name="Off">
                                     <VisualState.Setters>
-                                        <Setter Target="SwitchThumb.(Grid.Column)" Value="0" />
+                                        <Setter Target="OffChosen.Visibility" Value="Visible" />
                                         <Setter Target="OnWord.Foreground" Value="{ThemeResource TextFillColorTertiaryBrush}" />
                                         <Setter Target="OffWord.Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}" />
                                     </VisualState.Setters>
                                     <Storyboard>
                                         <DoubleAnimation Storyboard.TargetName="LitMove" Storyboard.TargetProperty="X" To="92" Duration="0" />
+                                        <DoubleAnimation Storyboard.TargetName="KnobTranslateTransform" Storyboard.TargetProperty="X" To="0" Duration="0" />
                                     </Storyboard>
                                 </VisualState>
                                 <VisualState x:Name="On">
                                     <VisualState.Setters>
-                                        <Setter Target="SwitchThumb.(Grid.Column)" Value="1" />
+                                        <Setter Target="OnChosen.Visibility" Value="Visible" />
                                         <Setter Target="OnWord.Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}" />
                                         <Setter Target="OffWord.Foreground" Value="{ThemeResource TextFillColorTertiaryBrush}" />
                                     </VisualState.Setters>
                                     <Storyboard>
                                         <DoubleAnimation Storyboard.TargetName="LitMove" Storyboard.TargetProperty="X" To="0" Duration="0" />
+                                        <DoubleAnimation Storyboard.TargetName="KnobTranslateTransform" Storyboard.TargetProperty="X" To="10000" Duration="0" />
                                     </Storyboard>
                                 </VisualState>
                             </VisualStateGroup>
@@ -661,15 +669,25 @@
                                         <TranslateTransform x:Name="LitMove" />
                                     </Border.RenderTransform>
                                 </Border>
+                                <Canvas IsHitTestVisible="False">
+                                    <Grid x:Name="SwitchKnobBounds" Width="10000" Height="1" />
+                                    <Grid x:Name="SwitchKnob" Width="0" Height="1">
+                                        <Grid.RenderTransform>
+                                            <TranslateTransform x:Name="KnobTranslateTransform" />
+                                        </Grid.RenderTransform>
+                                    </Grid>
+                                </Canvas>
                                 <TextBlock x:Name="OnWord" Text="Enabled" FontSize="11" FontWeight="Bold" TextTrimming="CharacterEllipsis" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                 <TextBlock x:Name="OffWord" Grid.Column="1" Text="Disabled" FontSize="11" FontWeight="Bold" TextTrimming="CharacterEllipsis" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                <Thumb x:Name="SwitchThumb" AutomationProperties.AccessibilityView="Raw">
+                                <Thumb x:Name="SwitchThumb" Grid.ColumnSpan="2" AutomationProperties.AccessibilityView="Raw">
                                     <Thumb.Template>
                                         <ControlTemplate TargetType="Thumb">
                                             <Rectangle Fill="Transparent" />
                                         </ControlTemplate>
                                     </Thumb.Template>
                                 </Thumb>
+                                <Rectangle x:Name="OnChosen" Fill="Transparent" Visibility="Collapsed" />
+                                <Rectangle x:Name="OffChosen" Grid.Column="1" Fill="Transparent" Visibility="Collapsed" />
                             </Grid>
                         </Border>
                     </Grid>

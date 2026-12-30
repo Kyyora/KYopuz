@@ -286,7 +286,7 @@ public sealed partial class MainWindow
 
     private FrameworkElement SideHeading(string text)
     {
-        var heading = new TextBlock { Text = WireText.T(text), FontSize = 10, FontWeight = FontWeights.Bold, Margin = new Thickness(12, 12, 12, 4), Tag = "ky-group", Opacity = .6 };
+        var heading = new TextBlock { Text = WireText.T(text), FontSize = 10, FontWeight = FontWeights.Bold, Margin = new Thickness(12, 12, 12, 4), Tag = "ky-group" };
         Graft.Paint(heading, (TextBlock.ForegroundProperty, "Foreground", "KyFaint"));
         _sideWords.Add(heading);
         return heading;

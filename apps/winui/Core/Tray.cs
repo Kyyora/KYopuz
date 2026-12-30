@@ -44,7 +44,7 @@ internal sealed class Tray : IDisposable
 
         _icon = new TaskbarIcon
         {
-            Id = ChannelGuid,
+            Id = KY.KyTray.Id(ChannelGuid),
             ToolTipText = App.AppTitleName,
             IconSource = new BitmapImage(new Uri(Path.Combine(AppContext.BaseDirectory, "Kopuz.ico"))),
             ContextMenuMode = ContextMenuMode.PopupMenu,
@@ -53,7 +53,7 @@ internal sealed class Tray : IDisposable
             NoLeftClickDelay = true,
         };
         // Keep efficiency mode off so playback timers and pipe events are not throttled when minimized to tray.
-        _icon.ForceCreate(enablesEfficiencyMode: false);
+        KY.KyTray.Create(_icon);
         _active = this;
     }
 

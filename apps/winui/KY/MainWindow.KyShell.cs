@@ -301,6 +301,7 @@ public sealed partial class MainWindow
     /// <summary>The rows as "5 tracks", the open one lit, after the app has filled the list.</summary>
     private void KyPlaylists()
     {
+        if (KyInPlace) return;
         if (_kySide is not null) SideLists();
         if (!_kyShell || PlaylistsPanel.Visibility != Visibility.Visible) return;
         Graft.Do("playlist rows", () =>

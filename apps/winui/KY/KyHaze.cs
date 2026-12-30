@@ -46,14 +46,16 @@ internal static class KyHaze
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return true; }
     }
 
+    public static double Thinnest(double dark) => .42 + dark * .45;
+
     /// <summary>The window's ground over the haze: thinnest at the top, thicker down to the player bar. How dark is still the user's to say.</summary>
     public static Brush Scrim(double dark, Func<double, Color> ground)
     {
-        var share = .5 + dark * .45;
+        var share = Thinnest(dark) + .08;
         return new LinearGradientBrush
         {
             StartPoint = new(0, 0), EndPoint = new(0, 1),
-            GradientStops = { new GradientStop { Offset = 0, Color = ground(Math.Max(0, share - .08)) }, new GradientStop { Offset = 1, Color = ground(Math.Min(.97, share + .10)) } },
+            GradientStops = { new GradientStop { Offset = 0, Color = ground(Thinnest(dark)) }, new GradientStop { Offset = 1, Color = ground(Math.Min(.97, share + .10)) } },
         };
     }
 

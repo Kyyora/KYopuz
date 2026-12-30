@@ -132,6 +132,7 @@ internal static partial class KySelfTest
             if (KyVersions.Parse("# x\n\n## 1.1.0\n\n### New\n- **One**: a\n- Two\n\n## 1.0.0-beta.2\n- Three\n") is not [{ Version: "1.1.0", Sections: [{ Lines.Count: 2 }] }, { Version: "1.0.0-beta.2" }]) Fail("our notes are not read");
             Names(shown);
             await HandsAsync(window, song, shown);
+            await WearAsync(window, shown);
             if (!window.KyBackdropWorks) Fail("the cover background does not work");
         }
         catch (Exception error)
@@ -148,7 +149,7 @@ internal static partial class KySelfTest
             JsonObject Map<T>(Dictionary<string, T> of, Func<T, JsonNode?> say) => new(of.Select(pair => new KeyValuePair<string, JsonNode?>(pair.Key, say(pair.Value))));
             var report = new JsonObject
             {
-                ["ok"] = wrong.Length == 0, ["look"] = Looks.Now.Id, ["pages"] = List(seen), ["ms"] = Map(ms, took => took), ["shown"] = Map(shown, List),
+                ["ok"] = wrong.Length == 0, ["look"] = Looks.Now.Id, ["pages"] = List(seen), ["ms"] = Map(ms, took => took), ["shown"] = Map(shown, List), ["lag"] = Map(Lag, List),
                 ["compiled"] = new JsonArray(List(compiled[0]), List(compiled[1])), ["heap"] = GC.GetGCMemoryInfo().TotalCommittedBytes >> 20, ["missed"] = List(Missed.Order()), ["wrong"] = List(wrong),
             };
             File.WriteAllText(Report!, report.ToJsonString());

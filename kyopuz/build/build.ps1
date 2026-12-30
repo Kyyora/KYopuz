@@ -102,6 +102,7 @@ function Test-App([string]$Which, [string]$Look, [int]$Round) {
     $r | Add-Member why ($why.Length -gt 400 ? $why.Substring(0, 400) : $why)
     $line = '{0}, {1} look, round {2}: {3}; launch {4} ms, window {5} ms, service {6} ms, pages {7} ms, processor {8} ms, memory {9} MB' -f (Split-Path $Which -Leaf), $Look, $Round, ($why ? $why : 'all fine'), $r.launch, $r.window, $r.service, $r.pages, $r.cpu, $r.end
     $line | Tee-Object -Append (Join-Path $Out 'tests.txt') | Write-Host
+    if ($r.lag) { $r.lag.PSObject.Properties | ForEach-Object { "    $($_.Name): $($_.Value -join ' ')" } | Add-Content (Join-Path $Out 'tests.txt') }
     $r
 }
 # What the second build does not show as the first one does, or nothing. The words on a page vary a little with what

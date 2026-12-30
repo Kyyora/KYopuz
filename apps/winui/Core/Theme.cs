@@ -199,6 +199,9 @@ internal static class Theme
 
     public static void NotifyChanged() => Changed?.Invoke();
 
+    /// <summary>For our recolouring in place: the colours in use, and those another palette gives.</summary>
+    internal static (ResourceDictionary? Shown, Func<Palette, bool, ResourceDictionary> Make) KyColours => (Overrides, (palette, dark) => { var themed = new ResourceDictionary(); Toggles(themed, palette, dark); Kopuz(themed, palette); KY.KyLook.Paint(themed, palette); return themed; });
+
     private static void InvalidateBrushCaches()
     {
         Generation++;

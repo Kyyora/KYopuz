@@ -298,13 +298,9 @@ internal static partial class Graft
         if (Part<FontIcon>(row, "PlayingGlyph") is { } glyph) glyph.FontSize = 12;
         if (Looks.Now.RowFades)
         {
-            foreach (var (name, faint) in new[] { ("ArtistLink", .9), ("AlbumLink", .65) })
-            {
-                if (Part<HyperlinkButton>(row, name) is not { } link) continue;
-                Paint(link, (Control.ForegroundProperty, "Foreground", "KyFaint"));
-                link.Opacity = faint;
-            }
-            if (length is not null) length.Opacity = .65;
+            // Fainter from column to column, but by their ink alone: clear on top of it they could not be read any more.
+            foreach (var (name, ink) in new[] { ("ArtistLink", "KyCaption"), ("AlbumLink", "KyFaint") })
+                Paint(Part<HyperlinkButton>(row, name), (Control.ForegroundProperty, "Foreground", ink));
         }
         if (Looks.Now.Row != 56)
         {
@@ -602,7 +598,7 @@ internal static partial class Graft
     /// <summary>The small word over a heading.</summary>
     private static TextBlock Eyebrow(string text)
     {
-        var word = new TextBlock { Text = WireText.T(text), FontSize = 10, FontWeight = FontWeights.Bold, LineHeight = 14, Opacity = .7, HorizontalAlignment = HorizontalAlignment.Left };
+        var word = new TextBlock { Text = WireText.T(text), FontSize = 10, FontWeight = FontWeights.Bold, LineHeight = 14, HorizontalAlignment = HorizontalAlignment.Left };
         Ink(word, "KyFaint");
         return word;
     }

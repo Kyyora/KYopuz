@@ -77,7 +77,7 @@ internal static class KyPhone
     public static void Fill(StackPanel body, string name)
     {
         if (!KyUpdates.Here) return;
-        var toggle = new ToggleSwitch { OnContent = WireText.T("On"), OffContent = WireText.T("Off"), MinWidth = 0, IsEnabled = false };
+        var toggle = new ToggleSwitch { OnContent = WireText.T("On"), OffContent = WireText.T("Off"), MinWidth = 0, IsEnabled = false, Tag = "ky-phone" };
         AutomationProperties.SetName(toggle, Title);
         var card = KyUpdates.Card(body, "\uE8EA", toggle);
         card.Name = name;
