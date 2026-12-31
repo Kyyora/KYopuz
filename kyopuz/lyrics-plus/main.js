@@ -4112,9 +4112,20 @@ export default async function activate(kopuz) {
     if (!it.kar) return;
     it.kar = '';
     it.out = 0;
+    // A word that still has its letters hides its own text under them. That text takes its colour here, while nothing
+    // fades yet (.lp-kar): faded in from see-through, the word would be gone for a moment and come back.
+    let bare = null;
     for (const pc of it.pieces) {
-      if (pc.cells) for (const c of pc.cells) c.el.remove();
+      if (pc.cells) {
+        if (pc.cells.every((c) => c.q >= 0.5)) pc.el.classList.add('lp-sung'); else pc.el.style.color = 'inherit';
+        for (const c of pc.cells) c.el.remove();
+        bare = pc.el;
+      }
       pc.cells = null;
+    }
+    if (bare) void getComputedStyle(bare).color;
+    for (const pc of it.pieces) {
+      pc.el.style.color = '';
       if (pc.up) pc.el.style.transform = '';
       pc.up = 0;
       pc.el.classList.remove('lp-mv', 'lp-fly', 'lp-sung');
