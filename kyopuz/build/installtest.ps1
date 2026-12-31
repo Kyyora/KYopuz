@@ -48,7 +48,12 @@ function Stop-All { Get-Process Kopuz, kopuzd, KYopuz -ErrorAction Ignore | Wher
 # What the icon does. Nobody listens to it: the app it opens would hold the line for as long as it runs.
 function Start-KY { if (-not (Start-Process "$root\KYopuz.exe" -PassThru).WaitForExit(60000)) { throw 'KYopuz did not end after opening the app' } }
 # Windows' firewall asks once for every path a program listens from: the service may not move with the versions.
-function Test-Service { $from = @(Get-Process kopuzd -ErrorAction Ignore | Where-Object { $_.Path -like "$box\*" } | ForEach-Object Path); Test-That 'its service runs from its one place' ($from.Count -eq 1 -and $from[0] -eq "$root\service\kopuzd.exe") "$from" }
+# It comes up a moment after the window.
+function Test-Service {
+    foreach ($i in 1..60) { $all = @(Get-Process kopuzd -ErrorAction Ignore | ForEach-Object Path); if ($all -like "$box\*") { break }; Start-Sleep -Milliseconds 500 }
+    $from = @($all -like "$box\*"); $good = $from.Count -eq 1 -and $from[0] -eq "$root\service\kopuzd.exe"
+    Test-That 'its service runs from its one place' $good "'$($all -join "', '")', there: $(Test-Path "$root\service\kopuzd.exe")"
+}
 # Opens it and waits until its window is there.
 function Open-App {
     Start-KY
