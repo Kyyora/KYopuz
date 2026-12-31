@@ -3,6 +3,16 @@
 One part for each version, newest first: at most eight plain lines, about what you notice. The app's Updates page and the
 releases show these lines as they stand here. What is new in Kopuz itself is added to them by itself.
 
+## 1.0.0-beta.7
+
+### New
+- **The date beside every song** on Songs and Favorites: when it came into your library, or when you made it a favorite. Click the small calendar above it to sort, newest or oldest first
+
+### Fixed
+- **Windows' firewall no longer asks after every update**: it asks one last time for this version, and your answer stays
+- **"Recently added" and "Most played" are the right way round**: they began with the oldest and the least played songs
+- **The last word of a lyrics line no longer blinks** when the next line starts right after it
+
 ## 1.0.0-beta.6
 
 ### Better
