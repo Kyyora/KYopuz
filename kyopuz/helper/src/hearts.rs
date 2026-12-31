@@ -46,7 +46,7 @@ struct State {
 }
 
 /// One path however it is written.
-fn norm(path: &str) -> String {
+pub fn norm(path: &str) -> String {
     path.replace('/', "\\").to_lowercase()
 }
 
@@ -191,6 +191,12 @@ pub async fn hearts(opts: Opts) -> Result<i32> {
     };
     println!("{said}");
     Ok(0)
+}
+
+/// The file, as [`norm`] writes it, and Jellyfin's id of every song that is a favorite on both sides.
+pub fn same(dir: &Path) -> Vec<(String, String)> {
+    let files = std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.is_file());
+    files.filter_map(|p| serde_json::from_slice::<State>(&std::fs::read(p).ok()?).ok()).flat_map(|state| state.agreed).collect()
 }
 
 fn file_of(dir: &Path, library: &str) -> std::path::PathBuf {

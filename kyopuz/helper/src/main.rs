@@ -6,6 +6,7 @@
 mod audio;
 mod backup;
 mod cdp;
+mod dates;
 mod db;
 mod dialog;
 mod github;
@@ -104,6 +105,12 @@ enum Cmd {
         #[arg(long)]
         look: bool,
     },
+    /// When the songs of one source were added, and its favorites. The app asks this itself.
+    #[command(hide = true)]
+    Dates {
+        #[arg(long)]
+        source: String,
+    },
     /// Let the KYopuz app on a phone in the same Tailscale network use this PC's library.
     Phone {
         #[command(subcommand)]
@@ -177,6 +184,7 @@ async fn run(cmd: Cmd) -> Result<i32> {
         Cmd::RestartWorker { pid, back_library } => versions::restart_worker(pid, back_library)?,
         Cmd::Lyrics { pid, data, socket } => return lyrics::lyrics(lyrics::LyricsOpts { pid, data, socket }).await,
         Cmd::Hearts { pid, socket, look } => return hearts::hearts(hearts::Opts { pid, socket, look }).await,
+        Cmd::Dates { source } => dates::cli(&source)?,
         Cmd::Phone { cmd } => return phone::run(cmd).await,
         Cmd::Backup { cmd } => backup::cli(match cmd {
             BackupCmd::Now { reason } => backup::Cli::Now { reason },

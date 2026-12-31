@@ -51,6 +51,8 @@ if (-not $Music) {
 1..3 | ForEach-Object { Write-Song (Join-Path $box "Music\song$_.wav") "Song $_" 'Test Artist' 'Test Album' }
 # More than one page of each: the lists bring the rest as they are scrolled.
 1..150 | ForEach-Object { $record = [int][math]::Ceiling($_ / 2); Write-Song (Join-Path $box "Music\more$_.wav") "Track $_" "Artist $record" "Record $record" 0.2 $covers[$record % 4] }
+# Songs come in on different days: the lists have to put them in that order.
+$day = 0; Get-ChildItem (Join-Path $box 'Music') | ForEach-Object { $_.CreationTime = [DateTime]::new(2025, 1, 1, 12, 0, 0).AddDays($day++) }
 }
 
 $pipe = "\\.\pipe\kyopuz-selftest-$PID"

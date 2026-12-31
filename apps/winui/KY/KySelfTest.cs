@@ -73,6 +73,7 @@ internal static partial class KySelfTest
                     await EndAsync(name, open, shown);
                     await MenusAsync(name, open, shown);
                 });
+            await Step("the dates", DatesAsync);
             // Our tab of the settings, with Kopuz's notes when this version carries them.
             await Step("the Updates tab", async () =>
             {
@@ -158,6 +159,36 @@ internal static partial class KySelfTest
         {
             Environment.Exit(Wrong.Count == 0 ? 0 : 3);
         }
+    }
+
+    /// <summary>The date beside each song, and the list in its order both ways: on Songs, and on Favorites by when they became that.</summary>
+    private static async Task DatesAsync()
+    {
+        if (!KyDates.Here) return;
+        var three = await Session.Daemon.Api.GetTracksAsync(new TracksRequest { Filter = new TrackFilter(), Page = new Kopuz.V1.Page { Limit = 3 } });
+        foreach (var song in three.Items)
+        {
+            Session.SetFavorite(song.Key, true);
+            await Task.Delay(1100);
+        }
+        foreach (var name in new[] { "Songs", "Favorites" })
+        {
+            Session.Navigate(typeof(SongsPage), name == "Songs" ? null : name);
+            await Task.Delay(1500);
+            foreach (var newest in new[] { true, false })
+            {
+                if (Session.Window.KyPage is not SongsPage page) { Fail($"dates, {name} did not open"); return; }
+                page.KyByDate();
+                await Task.Delay(1500);
+                var rows = All<TrackRow>(page).Where(row => row is { ActualHeight: > 0, Item: not null }).OrderBy(row => row.Item!.Index).ToList();
+                var days = rows.Select(row => KyDates.Of(row.Item!.Key, page.KyLikes)).ToList();
+                if (days.Count < 3 || days.Contains(0) || days[0] == days[^1]) Fail($"dates, {name}: {days.Count} songs, {days.Count(day => day == 0)} without one");
+                else if (!days.SequenceEqual(newest ? days.OrderDescending() : days.Order())) Fail($"dates, {name}: not in order, newest first: {newest}");
+                if (page.ActualWidth >= 960 && rows.Any(row => All<TextBlock>(row).FirstOrDefault(text => text.Name == "KyDate") is not { ActualWidth: > 0, Text.Length: > 0 })) Fail($"dates, {name}: a row shows none");
+                await PictureAsync($"dates {name} {(newest ? "newest" : "oldest")}");
+            }
+        }
+        foreach (var song in three.Items) Session.SetFavorite(song.Key, false);
     }
 
     /// <summary>

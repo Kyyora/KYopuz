@@ -384,6 +384,7 @@ internal static partial class Graft
         }
         // The app paints the title when a row starts or stops playing, or comes to show another song.
         title.RegisterPropertyChangedCallback(TextBlock.ForegroundProperty, (_, _) => Wash());
+        Date(row, root);
     });
 
     public static void Header(TrackHeader header) => Do("header", () =>
@@ -413,6 +414,7 @@ internal static partial class Graft
             var gap = args.NewSize.Width < 640 ? 12 : 24;
             if (root.ColumnSpacing != gap) root.ColumnSpacing = gap;
         };
+        Date(header, root);
     });
 
     // ---- Cards ----
