@@ -122,7 +122,7 @@ impl Library {
         }
         let app = tokio::task::spawn_blocking(move || versions::running(&root).is_some()).await?;
         if !app && self.connect().await.is_err() {
-            let exe = service().filter(|exe| exe.is_file()).context("Kopuz's service is not installed")?;
+            let exe = tokio::task::spawn_blocking(placed).await?.filter(|exe| exe.is_file()).context("Kopuz's service is not installed")?;
             let mut service = Command::new(&exe);
             service
                 .args(["--socket", &self.pipe, "--exit-with-app"])
@@ -164,6 +164,14 @@ impl Library {
         *self.known.lock().unwrap() = Some((Instant::now(), known.clone()));
         Ok(known)
     }
+}
+
+/// The same from where it may listen without Windows' firewall asking again.
+fn placed() -> Option<PathBuf> {
+    let own = service()?;
+    let (root, dir) = (versions::root().ok()?, own.parent()?.to_path_buf());
+    let ours = versions::norm_path(&dir).starts_with(&format!("{}\\app\\", versions::norm_path(&root)));
+    Some(if ours { versions::service(&root, &dir) } else { own })
 }
 
 /// The service of the version this program belongs to, which is the one the app was last opened in.

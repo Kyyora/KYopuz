@@ -955,6 +955,37 @@ pub fn outdated(root: &Path, exe: &Path) -> bool {
     next.is_some_and(|next| exe.parent().is_some_and(|dir| norm_path(dir) != norm_path(&next.dir)))
 }
 
+/// Where the service runs from, whatever the version.
+fn service_place(root: &Path) -> PathBuf {
+    root.join("service").join("kopuzd.exe")
+}
+
+/// A copy keeps the time of what it was made from.
+fn same_program(a: &Path, b: &Path) -> bool {
+    let of = |p: &Path| fs::metadata(p).ok().and_then(|m| Some((m.len(), m.modified().ok()?)));
+    of(a).is_some_and(|a| Some(a) == of(b))
+}
+
+/// The service of the version in `app`, put in its one place. It listens for speakers in the network, and Windows'
+/// firewall asks about that once for every path: from the version's own folder it asked again after each update.
+/// When it can't be put there, the version's own.
+pub fn service(root: &Path, app: &Path) -> PathBuf {
+    let (own, place) = (app.join("kopuzd.exe"), service_place(root));
+    if same_program(&own, &place) {
+        return place;
+    }
+    let part = place.with_extension("part");
+    let put = fs::create_dir_all(root.join("service")).and_then(|()| fs::copy(&own, &part)).and_then(|_| fs::rename(&part, &place));
+    match put {
+        Ok(()) => place,
+        Err(e) => {
+            let _ = fs::remove_file(&part);
+            store::append_log("kyopuz", "warn", &format!("the service stays in its version's folder: {e}"));
+            own
+        }
+    }
+}
+
 /// Ends the service that an app of ours left behind, unless another Kopuz uses it.
 pub fn end_service(root: &Path) {
     library_in_use(root);
@@ -963,6 +994,9 @@ pub fn end_service(root: &Path) {
 /// Before the app starts: ends a service it should not go on with, which is one of another version and one that
 /// was started for a phone (that one leaves Discord alone). The phone finds the app's own a moment later.
 pub fn end_other_service(root: &Path, next: &Path) {
+    let place = service_place(root);
+    let stale = !same_program(&next.join("kopuzd.exe"), &place);
+    let place = norm_path(&place);
     let (apps, next) = (format!("{}\\", norm_path(&root.join(APP_DIR))), norm_path(next));
     let users = users_of_library(root);
     if users.is_empty() || users.iter().any(|(_, _, service)| !service) {
@@ -970,7 +1004,9 @@ pub fn end_other_service(root: &Path, next: &Path) {
     }
     let phone = crate::phone::pid();
     let for_phone = phone.is_some() && win::processes().iter().any(|p| Some(p.parent) == phone && users.iter().any(|(pid, _, _)| *pid == p.pid));
-    let other = |path: &Path| norm_path(path).starts_with(&apps) && path.parent().is_some_and(|dir| norm_path(dir) != next);
+    let other = |path: &Path| {
+        (stale && norm_path(path) == place) || (norm_path(path).starts_with(&apps) && path.parent().is_some_and(|dir| norm_path(dir) != next))
+    };
     if for_phone || users.iter().any(|(_, path, _)| other(path)) {
         library_in_use(root);
     }
@@ -1665,6 +1701,29 @@ mod tests {
         let exe = |id: &str| root.join(APP_DIR).join(id).join("Kopuz.exe");
         assert!(outdated(&root, &exe(V1)));
         assert!(!outdated(&root, &exe(V2)));
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn the_service_of_every_version_runs_from_one_place() {
+        use std::os::windows::fs::OpenOptionsExt as _;
+        let root = tdir("service");
+        write_app(&root, V1, 10);
+        write_app(&root, V2, 10);
+        let dir = |id: &str| root.join(APP_DIR).join(id);
+        fs::write(dir(V1).join("kopuzd.exe"), "one").unwrap();
+        fs::write(dir(V2).join("kopuzd.exe"), "another").unwrap();
+        let place = service(&root, &dir(V1));
+        assert_eq!(place, service_place(&root));
+        assert_eq!(fs::read(&place).unwrap(), b"one");
+        assert!(same_program(&place, &dir(V1).join("kopuzd.exe")) && !same_program(&place, &dir(V2).join("kopuzd.exe")));
+        assert_eq!(service(&root, &dir(V2)), place);
+        assert_eq!(fs::read(&place).unwrap(), b"another");
+        // Still running, so it can't be replaced: then the version's own.
+        let held = fs::File::options().read(true).share_mode(1).open(&place).unwrap();
+        assert_eq!(service(&root, &dir(V1)), dir(V1).join("kopuzd.exe"));
+        drop(held);
+        assert_eq!(fs::read_dir(root.join("service")).unwrap().count(), 1);
         let _ = fs::remove_dir_all(&root);
     }
 

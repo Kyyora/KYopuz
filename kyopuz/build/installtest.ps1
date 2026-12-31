@@ -47,6 +47,8 @@ function Get-Current { (Get-Content "$root\app.json" -Raw | ConvertFrom-Json).cu
 function Stop-All { Get-Process Kopuz, kopuzd, KYopuz -ErrorAction Ignore | Where-Object { $_.Path -like "$box\*" } | Stop-Process -Force -ErrorAction Ignore; Start-Sleep 1 }
 # What the icon does. Nobody listens to it: the app it opens would hold the line for as long as it runs.
 function Start-KY { if (-not (Start-Process "$root\KYopuz.exe" -PassThru).WaitForExit(60000)) { throw 'KYopuz did not end after opening the app' } }
+# Windows' firewall asks once for every path a program listens from: the service may not move with the versions.
+function Test-Service { $from = @(Get-Process kopuzd -ErrorAction Ignore | Where-Object { $_.Path -like "$box\*" } | ForEach-Object Path); Test-That 'its service runs from its one place' ($from.Count -eq 1 -and $from[0] -eq "$root\service\kopuzd.exe") "$from" }
 # Opens it and waits until its window is there.
 function Open-App {
     Start-KY
@@ -64,7 +66,7 @@ try {
     Test-That 'with an icon in the Start menu and on the desktop' ((Test-Path "$box\icons\Programs\KYopuz.lnk") -and (Test-Path "$box\icons\Desktop\KYopuz.lnk"))
     $c = Invoke-KY 'check' | ConvertFrom-Json
     Test-That 'nothing is newer yet' ($code -eq 0 -and $c.status -and -not $c.kopuz.next -and -not $c.kyopuz.next -and -not $c.error) ($c | ConvertTo-Json -Compress -Depth 6)
-    if ($Start) { Test-That 'it opens' (Open-App); Stop-All }
+    if ($Start) { Test-That 'it opens' (Open-App); Test-Service; Stop-All }
 
     # The same Kopuz, only far later: a number written here would one day be the older one.
     $newKopuz = Add-Release $real.ours ($real.kopuz -replace '-.*$' -replace '$', '-nightly.20991230'); $newOurs = Add-Release '9.0.0' $real.kopuz
@@ -73,7 +75,7 @@ try {
     Test-That 'the KYopuz updater offers the newer KYopuz' ($c.kyopuz.next.id -eq $newOurs -and -not $c.kyopuz.next.together) $c.kyopuz.next.id
     Invoke-KY 'update', '--id', $newKopuz | Out-Null
     Test-That 'Kopuz alone is updated' ($code -eq 0 -and (Get-Current) -eq $newKopuz) "$(Get-Current) $err"
-    if ($Start) { Test-That 'the newer one opens' (Open-App); Stop-All }
+    if ($Start) { Test-That 'the newer one opens' (Open-App); Test-Service; Stop-All }
     Invoke-KY 'back' | Out-Null
     Test-That 'going back brings the one before' ($code -eq 0 -and (Get-Current) -eq $a) "$(Get-Current) $err"
     Invoke-KY 'update', '--id', $newOurs | Out-Null
@@ -83,7 +85,7 @@ try {
     Invoke-KY 'update', '--id', $damaged | Out-Null
     Test-That 'a damaged download is refused' ($code -ne 0 -and (Get-Current) -eq $newOurs) "exit $code, $(Get-Current)"
     if ($Start) {
-        Test-That 'the newer KYopuz opens' (Open-App); Stop-All
+        Test-That 'the newer KYopuz opens' (Open-App); Test-Service; Stop-All
         $dead = Add-Release '9.2.0' $real.kopuz -Broken
         Invoke-KY 'update', '--id', $dead | Out-Null
         Test-That 'a version that cannot open is there' ((Get-Current) -eq $dead) (Get-Current)

@@ -74,7 +74,7 @@ fn start_version(root: &Path, marker: &Path) -> Result<()> {
     let program = if own.is_file() { own } else { std::env::current_exe().context("where is this program")? };
     let mut cmd = quiet(Command::new(&exe));
     cmd.current_dir(&app.dir)
-        .env("KOPUZD", app.dir.join("kopuzd.exe"))
+        .env("KOPUZD", versions::service(root, &app.dir))
         .env("KYOPUZ_PROGRAM", program)
         .env("KYOPUZ_HOME", store::home());
     if plain {
