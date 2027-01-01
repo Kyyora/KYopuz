@@ -3,6 +3,11 @@
 One part for each version, newest first: at most eight plain lines, about what you notice. The app's Updates page and the
 releases show these lines as they stand here. What is new in Kopuz itself is added to them by itself.
 
+## 1.0.0-beta.8
+
+### Fixed
+- **The cover behind the app looks like the cover again**: on bright covers, faces and white letters had turned into flat brown patches. Words stay as readable as before
+
 ## 1.0.0-beta.7
 
 ### New
