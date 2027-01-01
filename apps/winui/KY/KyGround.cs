@@ -39,27 +39,46 @@ internal static class KyGround
         return dark ? (int)(Math.Clamp(bound, 24, 255) / 5) * 5 : (int)Math.Ceiling(Math.Clamp(bound, 0, 235) / 5) * 5;
     }
 
-    /// <summary>Brings the spots of a picture that are past <paramref name="bound"/> back to it, softly, so that shapes stay shapes.</summary>
+    /// <summary>How much of a picture's own contrast is kept when it is toned down: at 1 all of it, and the dark parts get darker by as much.</summary>
+    private const double Contrast = .85;
+
+    /// <summary>
+    /// Tones a picture down until its brightest parts are at <paramref name="bound"/> (on a light window: up, its darkest).
+    /// All of it goes along, so that what is brighter on the cover is brighter here too: with only the bright spots held
+    /// back, a face, white letters and a blue sky all end up as the same flat grey.
+    /// </summary>
     public static void Fit(byte[] bgra, int bound, bool dark)
     {
         if (dark ? bound >= 255 : bound <= 0) return;
         const int Steps = 1024;
         var light = new float[256];
         for (var value = 0; value < 256; value++) light[value] = (float)Math.Pow(value / 255.0, 2.2);
+        // The steps go by the square root of the light, where the eye wants them.
+        int Step(int i) => (int)(MathF.Sqrt(Math.Min(1, .0722f * light[bgra[i]] + .7152f * light[bgra[i + 1]] + .2126f * light[bgra[i + 2]])) * (Steps - 1));
+        // How far a step is from the window's own end: from black, on a light window from white.
+        double Far(int step)
+        {
+            var level = 255 * Math.Pow(step / (Steps - 1.0), 2 / 2.2);
+            return dark ? level : 255 - level;
+        }
+        var count = new int[Steps];
+        for (var i = 0; i + 3 < bgra.Length; i += 4) count[Step(i)]++;
+        // The brightest part that matters: a few glints are not to darken all the rest.
+        var glints = bgra.Length / 4 / 50;
+        var at = dark ? Steps - 1 : 0;
+        for (var seen = count[at]; seen <= glints && (dark ? at > 0 : at < Steps - 1); seen += count[at]) at += dark ? -1 : 1;
+        double most = dark ? bound : 255 - bound, peak = Far(at);
         // By how bright a spot is: how much of its colour (on a light window: of what it lacks to white) is kept.
         var keep = new float[Steps];
-        double most = dark ? bound : 255 - bound, knee = most * .55;
         for (var step = 0; step < Steps; step++)
         {
-            // The steps go by the square root of the light, where the eye wants them.
-            var level = 255 * Math.Pow(step / (Steps - 1.0), 2 / 2.2);
-            var far = dark ? level : 255 - level;
-            keep[step] = far <= knee ? 1 : (float)((knee + (most - knee) * (1 - Math.Exp((knee - far) / (most - knee)))) / far);
+            var far = Math.Max(1, Far(step));
+            var to = peak <= most ? most : most * Math.Pow(Math.Min(1, far / peak), Contrast);
+            keep[step] = (float)Math.Min(1, to / far);
         }
         for (var i = 0; i + 3 < bgra.Length; i += 4)
         {
-            var bright = .0722f * light[bgra[i]] + .7152f * light[bgra[i + 1]] + .2126f * light[bgra[i + 2]];
-            var by = keep[(int)(MathF.Sqrt(bright) * (Steps - 1))];
+            var by = keep[Step(i)];
             if (by >= 1) continue;
             for (var c = 0; c < 3; c++) bgra[i + c] = dark ? (byte)(bgra[i + c] * by) : (byte)(255 - (255 - bgra[i + c]) * by);
         }
