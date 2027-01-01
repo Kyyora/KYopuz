@@ -113,7 +113,7 @@ public sealed class Daemon : INotifyPropertyChanged, IDisposable
             MaxReceiveMessageSize = 64 * 1024 * 1024,
             MaxSendMessageSize = 32 * 1024 * 1024,
         });
-        _client = new V1.Kopuz.KopuzClient(_channel);
+        _client = KY.KyFilter.Client(_channel);
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;

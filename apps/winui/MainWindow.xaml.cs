@@ -887,7 +887,7 @@ public sealed partial class MainWindow : Window
             case "Discover": Navigate(typeof(DiscoverPage)); break;
             case "Radio": Navigate(typeof(RadioPage)); break;
             case "Songs": Navigate(typeof(SongsPage)); break;
-            case "Favorites": Navigate(typeof(SongsPage), "Favorites"); break;
+            case "Favorites": if (!KY.KyFilter.Knock()) Navigate(typeof(SongsPage), "Favorites"); break;
             case "Albums": Navigate(typeof(AlbumsPage)); break;
             case "Artists": Navigate(typeof(ArtistsPage)); break;
             case "Genres": Navigate(typeof(GenresPage)); break;

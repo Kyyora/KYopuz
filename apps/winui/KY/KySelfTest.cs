@@ -73,6 +73,7 @@ internal static partial class KySelfTest
                     await EndAsync(name, open, shown);
                     await MenusAsync(name, open, shown);
                 });
+            await Step("the filter", FilterAsync);
             await Step("the dates", DatesAsync);
             // Our tab of the settings, with Kopuz's notes when this version carries them.
             await Step("the Updates tab", async () =>
@@ -158,6 +159,67 @@ internal static partial class KySelfTest
         finally
         {
             Environment.Exit(Wrong.Count == 0 ? 0 : 3);
+        }
+    }
+
+    /// <summary>The filter, in lists, the search and the queue.</summary>
+    private static async Task FilterAsync()
+    {
+        var api = Session.Daemon.Api;
+        async Task<List<TrackInfo>> AllAsync()
+        {
+            List<TrackInfo> all = [];
+            while (true)
+            {
+                var part = await api.GetTracksAsync(new TracksRequest { Filter = new TrackFilter { Sort = TrackSort.Title }, Page = new Kopuz.V1.Page { Offset = (uint)all.Count, Limit = 7 } });
+                all.AddRange(part.Items);
+                if (part.Items.Count == 0 || all.Count >= part.Total) return all;
+            }
+        }
+        var before = await AllAsync();
+        const string name = "Artist 20";
+        var theirs = before.Where(song => song.Artist == name).Select(song => song.Key).ToHashSet();
+        if (theirs.Count == 0) return;   // somebody else's songs
+        KyFilter.Set([name.ToUpperInvariant()]);
+        try
+        {
+            var after = await AllAsync();
+            var wanted = before.Where(song => !theirs.Contains(song.Key)).ToList();
+            if (!after.Select(song => song.Key).SequenceEqual(wanted.Select(song => song.Key))) Fail($"filter: {after.Count} songs are listed and not {wanted.Count}");
+            if ((await api.GetArtistsAsync(new ArtistsRequest { Query = new ArtistQuery { Search = name }, Page = new Kopuz.V1.Page { Limit = 50 } })).Artists.Any(artist => artist.Name == name)) Fail("filter: the artist is listed");
+            if ((await api.GetAlbumsAsync(new AlbumsRequest { Query = new AlbumQuery(), Page = new Kopuz.V1.Page { Limit = 200 } })).Albums.Any(album => album.Artist == name)) Fail("filter: an album is listed");
+            var found = await api.SearchAsync(new SearchRequest { Query = name });
+            if (found.Tracks.Any(song => song.Artist == name) || found.Albums.Any(album => album.Artist == name)) Fail("filter: the search finds them");
+            // A song further down than they are is still the one that plays.
+            var at = wanted.Count - 2;
+            foreach (var shuffle in new[] { false, true })
+            {
+                if (shuffle) Session.Daemon.Play(new QueueContext { Filter = new TrackFilter { Sort = TrackSort.Title } }, shuffle: true);
+                else Session.Daemon.Play(new QueueContext { Filter = new TrackFilter { Sort = TrackSort.Title } }, (uint)at, shuffle: false);
+                QueueSnapshot queue = new();
+                for (var wait = 0; wait < 40; wait++)
+                {
+                    await Task.Delay(250);
+                    queue = await api.GetQueueSnapshotAsync(new GetQueueSnapshotRequest());
+                    if (queue.Items.Count == wanted.Count) break;
+                }
+                if (queue.Items.Count != wanted.Count || queue.Items.Any(song => theirs.Contains(song.Key))) Fail($"filter: {queue.Items.Count} songs in the queue and not {wanted.Count}, shuffled: {shuffle}");
+                if (!shuffle && (!queue.HasPosition || queue.Items[(int)queue.Position].Key != wanted[at].Key)) Fail("filter: another song plays than the one that was clicked");
+            }
+            for (var click = 0; click < 3; click++)
+            {
+                Session.Window.KyGo("Favorites");
+                await Task.Delay(150);
+            }
+            await Task.Delay(1500);
+            if (Session.Window.KyPage is not ArtistPage page) Fail("filter: the page did not open");
+            else if (All<TrackRow>(page).Count(row => row.Item is { } item && theirs.Contains(item.Key)) < theirs.Count) Fail("filter: their page does not show their songs");
+        }
+        finally
+        {
+            KyFilter.Set([]);
+            Session.Daemon.Play(new QueueContext { Tracks = new QueueContext.Types.TrackKeys { Keys = { before.Take(5).Select(song => song.Key) } } }, 0, shuffle: false);
+            await Task.Delay(500);
         }
     }
 

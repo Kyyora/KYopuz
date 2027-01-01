@@ -419,6 +419,7 @@ public sealed partial class MainWindow
 
     private static void PushRecent(List<string> list, string value)
     {
+        if (KY.KyFilter.Is(value)) return;
         list.RemoveAll(existing => string.Equals(existing, value, StringComparison.CurrentCultureIgnoreCase));
         list.Insert(0, value);
         if (list.Count > RecentLimit) list.RemoveRange(RecentLimit, list.Count - RecentLimit);
