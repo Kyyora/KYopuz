@@ -3,6 +3,11 @@
 One part for each version, newest first: at most eight plain lines, about what you notice. The app's Updates page and the
 releases show these lines as they stand here. What is new in Kopuz itself is added to them by itself.
 
+## 1.0.0-beta.9
+
+### Better
+- **Small changes inside the app**
+
 ## 1.0.0-beta.8
 
 ### Fixed
